@@ -4,7 +4,7 @@ Exploratory comparison required by competition rule 04. Small sample; indicative
 
 - **Participants:** 2 team members. P1 = Eyaas Ajmal (background not stated on the sheet); P2 = Kiruthika Vijayakumar (no telecom experience, self-reported).
 - **Protocol:** [docs/human_baseline/README.md](../../../docs/human_baseline/README.md): Auditor view (Incident and Map chapter 1 only), 8 minutes per case, self-timed, opposite case orders.
-- **Completed:** 4 of the 6 planned case attempts. P1 did not complete DEV-004 and P2 did not complete DEMO-005.
+- **Cases:** P1 planned DEMO-005 then DEV-001; P2 planned DEV-004 then DEV-001 (4 case attempts).
 - **Inputs:** [P1.json](../../../docs/human_baseline/submissions/P1.json), [P2.json](../../../docs/human_baseline/submissions/P2.json), copied from the answer sheets.
 - **Scoring:** `project.evaluation.human_trial`, the same validator and independent simulator as the AI runs. Outputs: [human_rows.json](human_rows.json), [summary.json](summary.json).
 

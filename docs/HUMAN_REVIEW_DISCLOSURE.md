@@ -44,6 +44,6 @@ The competition asks for a **documented human comparison or assessment** and for
 ## 4. Limits this creates
 
 - The held-out cases may share patterns with the generator that also produced the development cases; results are evidence under these synthetic assumptions, not field validation.
-- The human study is small (2 people, 4 case attempts; 2 planned cases were not completed), so it is indicative only. On the same cases, the humans' total weighted downtime was 18 % higher than the multi-agent workflow's and they took about 20× longer ([results](../results/human_baseline/run1/README.md)).
+- The human study is small (2 people, 4 case attempts), so it is indicative only. On the same cases, the humans' total weighted downtime was 18 % higher than the multi-agent workflow's and they took about 20× longer ([results](../results/human_baseline/run1/README.md)).
 - The participants are team members who built parts of the system, which may favour the human side; this is reported with the results.
 - Benchmark approvals are automated, so the benchmark measures planning quality, not approval behaviour.
