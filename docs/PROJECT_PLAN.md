@@ -70,7 +70,7 @@ flowchart LR
 | Does the reviewer matter? | multi vs no_reviewer | F1 after review; invalid or unsafe assignments |
 | Does feedback matter? | multi vs no_feedback | Escalations; downtime |
 | Is AI needed at all? | heuristic, CP-SAT vs agents | Downtime; time to plan |
-| How do humans do? | 4 participants × 6 cases | Downtime, plan validity, minutes per case |
+| How do humans do? | 2 participants × 3 cases | Downtime, plan validity, minutes per case |
 | What does it cost? | all hosted variants | Calls, tokens, USD per incident, latency |
 | Is it safe? | all | Injection followed or flagged; zero validator violations in approved plans |
 
@@ -103,7 +103,7 @@ Unmet targets will be reported as such.
 | 25 Nov | Full held-out benchmark (360 attempts, 0 failures), results analysis, cost table, Benchmark page | I, K | Done |
 | 26 Nov | Product features: live agent diagram, map story, inline answers, what-if, incident upload, notifications, plan PDF | I, E, Z | Done |
 | 26–27 Nov | Responsive interface redesign; input/output samples; submission documents | E, I, K | Done |
-| 26–28 Nov | Human comparison sessions | K, E | **Not run yet** ([disclosure](HUMAN_REVIEW_DISCLOSURE.md)) |
+| 29 Nov | Human comparison sessions (2 participants, 4 case attempts) | K, E | Done ([results](../results/human_baseline/run1/README.md)) |
 | 28 Nov | Fresh-clone test; **internal freeze 18:00** | All | Planned |
 | 29 Nov | Demo video (recorded), `project-demo.mp4` in the repository root, release tag, submission before 23:59 | All | Video done; upload and tag planned |
 | 30 Nov – 6 Dec | Final-day feature drills, 10 slides, 15-minute demo rehearsal | All | Planned |

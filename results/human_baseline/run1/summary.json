@@ -1,0 +1,8 @@
+{
+  "participants": 2,
+  "case_attempts": 4,
+  "scored": 4,
+  "invalid_plans": 0,
+  "median_minutes": 6.17,
+  "note": "Exploratory human baseline; small sample. Same validator and simulator as AI runs."
+}
