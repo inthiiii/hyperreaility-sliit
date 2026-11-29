@@ -10,7 +10,7 @@ Built by **HyperReAIlity · SLIIT** for the **Innodata AI Catalyst 2026 — Univ
 
 [Proposal](docs/Proposal.docx) · [Project plan](docs/PROJECT_PLAN.md) · [Project details](docs/PROJECT_DETAILS.md) · [Workflow](docs/Workflow.md) · [Samples](samples/README.md) · [Demo video](project-demo.mp4) · [Quick start](#quick-start) · [Evaluation](#evaluation)
 
-> **Status (27 Nov 2026, Phase 1 submission):** end-to-end synthetic MVP. Sign-in with roles → four AI specialists read messy incident reports → CP-SAT schedule → independent validation → reviewer challenge loop → hash-bound human approval → independent simulation with mid-incident replanning. A real single-agent baseline is implemented and the frozen held-out benchmark is complete (results below): **30 % less weighted downtime than CP-SAT without AI across 20 held-out incidents, none made worse, about USD 0.04 and 18 s per incident.** The human comparison is not run yet ([disclosure](docs/HUMAN_REVIEW_DISCLOSURE.md)).
+> **Status (27 Nov 2026, Phase 1 submission):** end-to-end synthetic MVP. Sign-in with roles → four AI specialists read messy incident reports → CP-SAT schedule → independent validation → reviewer challenge loop → hash-bound human approval → independent simulation with mid-incident replanning. A real single-agent baseline is implemented and the frozen held-out benchmark is complete (results below): **30 % less weighted downtime than CP-SAT without AI across 20 held-out incidents, none made worse, about USD 0.04 and 18 s per incident.** A small human comparison (2 team members, 4 case attempts) found the agents matched or beat the humans on every case and planned about 20× faster ([results](results/human_baseline/run1/README.md)).
 
 ## The problem
 
@@ -104,7 +104,7 @@ Permissions are enforced in the service layer. Passwords are stored as salted PB
 | `multi` | Four specialists with scoped contexts and an independent reviewer |
 | `no_reviewer`, `no_feedback` | Ablations |
 | `matched_single`, `matched_multi` | v13 controls (same stages, role label only) |
-| Human | 2 participants × 3 cases (8 min each), scored by the same simulator ([protocol](docs/human_baseline/README.md)) |
+| Human | 2 participants × 3 cases (8 min each), scored by the same simulator ([protocol](docs/human_baseline/README.md), [results](results/human_baseline/run1/README.md): 4 case attempts) |
 
 All hosted variants share the model, tools, evidence and caps (12 calls, 24k input / 4.8k output tokens, 180 s).
 

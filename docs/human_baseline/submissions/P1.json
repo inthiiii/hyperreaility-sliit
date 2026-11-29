@@ -1,0 +1,34 @@
+{
+  "participant_id": "P1",
+  "expertise": "not stated on the sheet",
+  "cases": [
+    {
+      "scenario_id": "DEMO-005",
+      "order_position": 1,
+      "minutes_spent": 4.33,
+      "assignments": {
+        "C1": [],
+        "C2": [
+          "EQ-S01",
+          "GEN-G1-S01",
+          "BH-L01"
+        ]
+      },
+      "notes": "4:20 used; did not run out of time. Answer sheet headed 'Eyaas'."
+    },
+    {
+      "scenario_id": "DEV-001",
+      "order_position": 2,
+      "minutes_spent": 4.67,
+      "assignments": {
+        "C1": [],
+        "C2": [
+          "EQ-S01",
+          "GEN-G1-S01",
+          "BH-L01"
+        ]
+      },
+      "notes": "4:40 used; did not run out of time. C1 left blank on the sheet, recorded as none."
+    }
+  ]
+}

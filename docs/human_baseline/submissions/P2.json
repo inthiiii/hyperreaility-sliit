@@ -1,0 +1,32 @@
+{
+  "participant_id": "P2",
+  "expertise": "no telecom experience (self-reported)",
+  "cases": [
+    {
+      "scenario_id": "DEV-004",
+      "order_position": 1,
+      "minutes_spent": 8,
+      "assignments": {
+        "C1": [
+          "GEN-G1-S01"
+        ],
+        "C2": []
+      },
+      "notes": "Ran out of time: finished about 40 s past the 8:00 limit; the job was written by 8:00. Participant noted a microwave link fault and that neither crew had backhaul skill."
+    },
+    {
+      "scenario_id": "DEV-001",
+      "order_position": 2,
+      "minutes_spent": 6.17,
+      "assignments": {
+        "C1": [],
+        "C2": [
+          "EQ-S01",
+          "GEN-G1-S01",
+          "BH-L01"
+        ]
+      },
+      "notes": "6:10 used as handwritten; did not run out of time. Participant marked BER80 Beruwala as top priority."
+    }
+  ]
+}

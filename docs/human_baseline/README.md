@@ -36,5 +36,5 @@ python -m project.evaluation.human_trial --submissions docs/human_baseline/submi
 
 - Do not show participants the AI's plans or the hidden labels.
 - Record every attempt, including incomplete ones, and report the sample size and limits with the results.
-- No submissions are committed until real sessions take place; the template is not a result.
+- Run 1 (29 Nov 2026): P1 = Eyaas Ajmal, P2 = Kiruthika Vijayakumar; 4 case attempts. Inputs in [submissions/](submissions/), results in [results/human_baseline/run1](../../results/human_baseline/run1/README.md).
 - Participants are team members who built parts of the system, so they may know the domain and the case format better than a typical operator; report this with the results.
