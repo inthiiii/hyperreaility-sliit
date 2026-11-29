@@ -104,7 +104,7 @@ Permissions are enforced in the service layer. Passwords are stored as salted PB
 | `multi` | Four specialists with scoped contexts and an independent reviewer |
 | `no_reviewer`, `no_feedback` | Ablations |
 | `matched_single`, `matched_multi` | v13 controls (same stages, role label only) |
-| Human | Up to 4 participants × 6 cases, scored by the same simulator ([protocol](docs/human_baseline/README.md)) |
+| Human | 2 participants × 3 cases (8 min each), scored by the same simulator ([protocol](docs/human_baseline/README.md)) |
 
 All hosted variants share the model, tools, evidence and caps (12 calls, 24k input / 4.8k output tokens, 180 s).
 

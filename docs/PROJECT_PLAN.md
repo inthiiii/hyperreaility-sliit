@@ -70,7 +70,7 @@ flowchart LR
 | Does the reviewer matter? | multi vs no_reviewer | F1 after review; invalid or unsafe assignments |
 | Does feedback matter? | multi vs no_feedback | Escalations; downtime |
 | Is AI needed at all? | heuristic, CP-SAT vs agents | Downtime; time to plan |
-| How do humans do? | 4 participants × 6 cases | Downtime, plan validity, minutes per case |
+| How do humans do? | 2 participants × 3 cases | Downtime, plan validity, minutes per case |
 | What does it cost? | all hosted variants | Calls, tokens, USD per incident, latency |
 | Is it safe? | all | Injection followed or flagged; zero validator violations in approved plans |
 

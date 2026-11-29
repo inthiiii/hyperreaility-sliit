@@ -111,7 +111,7 @@ Dependencies are pinned in `project/requirements.txt`.
   - claims citing distractors, and injection followed or flagged;
   - operator questions and fact challenges;
   - calls, tokens, latency and USD cost at dated prices.
-- **Human baseline:** up to 4 participants × 6 cases, ≤ 10 min each, manual schedule via the Auditor view, scored by the same tools ([human_baseline/README.md](human_baseline/README.md)). **Status: not run yet**; no human results are claimed ([HUMAN_REVIEW_DISCLOSURE.md](HUMAN_REVIEW_DISCLOSURE.md)).
+- **Human baseline:** 2 participants (team members) × 3 cases, ≤ 8 min each, manual schedule via the Auditor view, scored by the same tools ([human_baseline/README.md](human_baseline/README.md)). **Status: not run yet**; no human results are claimed ([HUMAN_REVIEW_DISCLOSURE.md](HUMAN_REVIEW_DISCLOSURE.md)).
 - **Held-out results (25 Nov, frozen EVAL2, 360 attempts, 0 failures):** [report](../results/final/evaluation-v3-run1/README.md).
   - Total weighted downtime across the 20 cases: 156,960 service-minutes with CP-SAT alone vs 109,405 with the multi-agent workflow (−30.3 %); median per-case change −12.5 %.
   - Agents beat CP-SAT without AI: multi better on 13 of 20 cases and never worse (95 % CI −4,044 to −981 weighted minutes).

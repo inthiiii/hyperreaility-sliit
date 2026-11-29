@@ -124,7 +124,7 @@ How the stages above appear to the people using RE:L!NK. The sidebar shows a red
      --repeats 3 --allow-live --output results/final/development
    ```
 4. **Score** with the same simulator. Extraction F1, distractor claims and injection handling are scored evaluator-side from hidden labels.
-5. **Human baseline:** [human_baseline/README.md](human_baseline/README.md), 6 cases × up to 4 participants, scored by `project.evaluation.human_trial` with the same validator and simulator.
+5. **Human baseline:** [human_baseline/README.md](human_baseline/README.md), 3 cases × 2 participants (8 min each), scored by `project.evaluation.human_trial` with the same validator and simulator.
 6. **Report** paired case medians, failures and escalations, cost and time. No superiority claim without evidence.
 
 Status on 27 November 2026: steps 1–4 and 6 are complete. Development tuning is recorded in [v14-dev-tuning](../results/development/v14-dev-tuning-20261125/README.md); the EVAL2 configuration was frozen and the held-out run finished on 25 November ([report](../results/final/evaluation-v3-run1/README.md): 20 cases × 6 variants × 3 repeats = 360 attempts, 0 failures). Step 5 (human sessions) is **not run yet**; see [HUMAN_REVIEW_DISCLOSURE.md](HUMAN_REVIEW_DISCLOSURE.md). Worked input and output examples are in [samples/](../samples/README.md).
