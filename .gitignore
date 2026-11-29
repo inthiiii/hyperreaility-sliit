@@ -32,3 +32,6 @@ results/local_benchmarks/
 # Local assistant settings and local-only documents
 .claude/
 docs/RELINK_USER_GUIDE.pdf
+
+# Local brag / pitch video work (renders, node_modules, audio)
+brag-output/
