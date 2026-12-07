@@ -33,6 +33,7 @@ class DashboardSession:
     simulator_label: str | None = None
     source_hash: str | None = None
     continuation_choice: Any = None
+    previous_plan: Any = None  # Gap 2 watch list: the plan before the latest replan
     checkpoint_provider: Any = None
     continuation_context: Any = None
     confirmation_choice: Any = None
@@ -48,6 +49,7 @@ class DashboardSession:
         self.scenario_hash = choice.content_hash
         self.source_hash = choice.content_hash
         self.continuation_choice = None
+        self.previous_plan = None
         self.checkpoint_provider = None
         self.continuation_context = None
         self.confirmation_choice = None
@@ -73,6 +75,7 @@ class DashboardSession:
             return False
         self.selected_key = self.scenario_hash = self.source_hash = None
         self.continuation_choice = None
+        self.previous_plan = None
         self.checkpoint_provider = None
         self.continuation_context = None
         self.confirmation_choice = None

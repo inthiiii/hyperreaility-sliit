@@ -22,6 +22,10 @@ class Site(Contract):
     aliases: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     lat: float | None = Field(default=None, allow_inf_nan=False, exclude_if=lambda value: value is None)
     lon: float | None = Field(default=None, allow_inf_nan=False, exclude_if=lambda value: value is None)
+    # Gap 2: authoritative NMS telemetry says batteries keep the site up until this minute.
+    # Optional and omitted when empty so frozen fixtures keep identical hashes.
+    backup_until_min: int | None = Field(default=None, ge=0, strict=True, exclude_if=lambda value: value is None)
+    backup_evidence_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 class Link(Contract):
     link_id: str
@@ -89,6 +93,19 @@ class Report(Contract):
     received_at_min: int = Field(strict=True)
     text: str = Field(min_length=1)
 
+class Escalation(Contract):
+    """Manager-approved Gap 2 escalation policy. Deterministic; never model-controlled."""
+    wait_steps: list[tuple[int, int]] = Field(min_length=1)  # (minutes down, extra weight), increasing
+    escalate_within_min: int = Field(gt=0, strict=True)       # battery ends within this many minutes
+    evidence_id: str = Field(min_length=1)
+
+    @model_validator(mode='after')
+    def ordered(self):
+        minutes=[m for m,_ in self.wait_steps];extra=[e for _,e in self.wait_steps]
+        if minutes!=sorted(set(minutes)) or extra!=sorted(extra) or min(minutes)<=0 or min(extra)<=0:
+            raise ValueError('Wait steps must increase strictly in minutes and not decrease in weight')
+        return self
+
 class Policy(Contract):
     evidence_id: str
     approved_for_simulation: StrictBool
@@ -97,6 +114,7 @@ class Policy(Contract):
     evidence_rule: str
     max_generator_deployments_per_scenario: Literal[1] = 1
     on_crew_loss: str
+    escalation: Escalation | None = Field(default=None, exclude_if=lambda value: value is None)
 
 class ActiveGenerator(Contract):
     """Observed running deployment with expected expiry from public resource specification."""
@@ -189,6 +207,14 @@ class ScenarioInput(Contract):
                     gen=gens.get(action.generator_id)
                     if not gen or action.required_skill!='generator' or action.duration_minutes!=gen.deployment_minutes:
                         raise ValueError('Invalid generator deployment option')
+        report_ids = {r.report_id for r in self.reports}
+        for site in self.sites:
+            if (site.backup_until_min is None) != (site.backup_evidence_id is None):
+                raise ValueError('Battery backup needs both an end minute and its evidence report')
+            if site.backup_evidence_id is not None and site.backup_evidence_id not in report_ids:
+                raise ValueError('Battery backup evidence must cite a visible report')
+        if self.policy.escalation and self.policy.escalation.wait_steps[-1][1] >= self.policy.critical_weight - self.policy.standard_weight:
+            raise ValueError('Waiting escalation must stay below the critical weight')
         active_ids = set()
         for active in self.active_generators:
             if active.generator_id not in gens or active.site_id not in sites or active.generator_id in active_ids:

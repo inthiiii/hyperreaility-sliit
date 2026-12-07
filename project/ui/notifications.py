@@ -31,6 +31,11 @@ def notifications(session, choice, user):
         out.append(('Planning', 'Approved plan ready to simulate'))
     if paused and can(user, 'continue_incident'):
         out.append(('Planning', 'Incident event: accept the update and replan'))
+    if current and (can(user, 'generate_plan') or can(user, 'approve_plan')):
+        from project.ui.watchlist import rows_for
+        for row in rows_for(result):
+            if row['at_risk']:
+                out.append(('Planning', f"Area {row['site_id']} worsening: help arrives after it turns severe"))
     if matching and not approved and can(user, 'confirm_fact'):
         questions = len(inbox(result)['questions'])
         if questions:

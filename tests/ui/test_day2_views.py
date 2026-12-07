@@ -149,3 +149,5 @@ def test_inbox_tab_renders_for_a_recorded_run(v3_root, monkeypatch):
     assert not at.exception
     assert any(t.label.startswith('Operator inbox') for t in at.tabs)
     assert any('Accept as policy request' == b.label for b in at.button)
+    assert any(t.label.startswith('Watch list') for t in at.tabs)
+    assert any(s.value == 'Watch list: areas waiting for help' for s in at.subheader)
