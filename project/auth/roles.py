@@ -17,6 +17,9 @@ PERMISSIONS = {
     'view_settings': 'See model, budget and access settings',
     'manage_users': 'See users and roles',
     'upload_scenario': 'Add a new incident from a visible-input JSON file',
+    'register_need': 'Record or update a community needs report or check-in',
+    'coordinate_care': 'Prepare care referrals and community updates and record their progress',
+    'confirm_handover': 'Confirm that an authority has taken over a community care request',
 }
 
 ROLES = {
@@ -24,18 +27,18 @@ ROLES = {
         'label': 'NOC Coordinator',
         'summary': 'Prepares plans and answers agent questions. Cannot approve.',
         'permissions': {'view_incident', 'generate_plan', 'confirm_fact', 'view_history', 'export_records',
-                        'upload_scenario'},
+                        'upload_scenario', 'register_need', 'coordinate_care'},
     },
     'restoration_manager': {
         'label': 'Restoration Manager',
         'summary': 'Approves or rejects plans and priority proposals, runs and continues simulation.',
         'permissions': {'view_incident', 'approve_plan', 'reject_plan', 'decide_priority', 'simulate',
-                        'continue_incident', 'view_history', 'export_records'},
+                        'continue_incident', 'view_history', 'export_records', 'confirm_handover'},
     },
     'field_supervisor': {
         'label': 'Field Supervisor',
         'summary': 'Sees assigned work and submits field updates, which expire approval and trigger replanning.',
-        'permissions': {'view_incident', 'confirm_fact'},
+        'permissions': {'view_incident', 'confirm_fact', 'register_need'},
     },
     'auditor': {
         'label': 'Auditor',
