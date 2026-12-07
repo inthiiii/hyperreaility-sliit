@@ -1,10 +1,10 @@
 """Gap 1 Community Relay: authorities, nearest working signal, crew courier, message text."""
 import re
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 import pytest
 
+from project.care.schemas import CareRequest
 from project.care.relay import (AUTHORITY, URGENT, community_update_text, crew_contacts, recommend_authorities,
                                 referral_text, signal_points)
 from project.core.coordinator import Coordinator
@@ -29,7 +29,7 @@ def request(**over):
                   recorded_by='NOC Coordinator', created_at=NOW, next_checkin_at=NOW + timedelta(minutes=2),
                   status='reported')
     fields.update(over)
-    return SimpleNamespace(**fields)
+    return CareRequest(**fields)
 
 
 def test_authorities_are_generic_categories_without_duplicates():
