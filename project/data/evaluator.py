@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from .loader import CASE_ID, MAX_BYTES, REPO_ROOT, SPLITS, LoaderError
 
@@ -25,6 +25,10 @@ class _Truth(BaseModel):
 class TruthSite(_Truth):
     equipment_ok: StrictBool
     grid_power_ok: StrictBool
+    # Gap 2: the real minute this site's battery runs out (None: no battery).
+    # Omitted from dumps when absent so earlier truth files keep their hashes.
+    backup_until_min: int | None = Field(default=None, ge=0, strict=True,
+                                         exclude_if=lambda value: value is None)
 
 
 class TruthCrew(_Truth):
@@ -45,9 +49,30 @@ class TruthGenerator(_Truth):
 
 
 class TruthPatch(_Truth):
-    """Only crew availability changes are supported (the crew-loss fixture)."""
-    crew_id: str
-    available_until_min: int = Field(ge=0, strict=True)
+    """One world change: a crew is lost, or a site's battery end time changes.
+
+    Exactly one of (crew_id + available_until_min) or (site_id + backup_until_min).
+    Unused fields are omitted from dumps so crew-loss files keep their hashes.
+    """
+    crew_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    available_until_min: int | None = Field(default=None, ge=0, strict=True,
+                                            exclude_if=lambda value: value is None)
+    site_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    backup_until_min: int | None = Field(default=None, ge=0, strict=True,
+                                         exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def one_change(self):
+        crew = self.crew_id is not None and self.available_until_min is not None
+        battery = self.site_id is not None and self.backup_until_min is not None
+        partial = (self.crew_id is None) != (self.available_until_min is None) or                   (self.site_id is None) != (self.backup_until_min is None)
+        if partial or crew == battery:
+            raise ValueError('A truth patch is either a crew loss or a battery change, not both')
+        return self
+
+    @property
+    def kind(self) -> str:
+        return 'crew_loss' if self.crew_id is not None else 'battery'
 
 
 class OperatorReport(_Truth):

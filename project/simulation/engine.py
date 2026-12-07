@@ -11,8 +11,9 @@ Time model (see docs/development_log/handoffs/zahra.md):
 * events at the same minute are applied together before availability is
   re-evaluated, so a state at minute t reflects every event with time <= t.
   Consequences: an action whose work_end equals t is complete at t; a
-  generator that expires at t supplies no power at t; a crew-loss observation
-  at t leaves actions finishing at or before t completed;
+  generator that expires at t supplies no power at t; a battery that ends at
+  t supplies no power at t; a crew-loss observation at t leaves actions
+  finishing at or before t completed;
 * log order inside one minute: generator expiry, action completion, failures
   and pauses, observation, then the availability snapshot.
 """
@@ -28,7 +29,7 @@ from project.data.evaluator import EvaluatorTruth
 from .metrics import Segment, ServiceRef, compute_metrics, service_intervals
 
 ENGINE_VERSION = '0.1'
-_ORDER = {'generator_expired': 0, 'action_completed': 1, 'action_failed': 2,
+_ORDER = {'generator_expired': 0, 'backup_changed': 0, 'backup_expired': 0, 'action_completed': 1, 'action_failed': 2,
           'action_paused': 2, 'action_skipped': 2, 'observation': 3, 'availability': 9}
 
 
@@ -66,6 +67,30 @@ def evaluate_services(parents: dict, core_id: str, services: list, equipment: di
         return ok
 
     return frozenset(s.service_id for s in services if site_up(s.site_id))
+
+
+def battery_powered(backup: dict, t: int) -> set:
+    """Sites whose battery still runs at minute t (shared power rule: t < backup end)."""
+    return {site for site, end in backup.items() if end is not None and t < end}
+
+
+def battery_events(events) -> list:
+    return [e for e in events if e.truth_patch.kind == 'battery']
+
+
+def backup_end_by_service(services, backup: dict) -> dict | None:
+    """service_id -> actual battery end, or None when the incident has no battery sites."""
+    if all(end is None for end in backup.values()):
+        return None
+    return {s.service_id: backup[s.site_id] for s in services if backup.get(s.site_id) is not None}
+
+
+def effective_backup(truth: EvaluatorTruth, events) -> dict:
+    """Final actual battery end per site after every battery patch in the run."""
+    backup = {k: v.backup_until_min for k, v in truth.sites.items()}
+    for ev in sorted(battery_events(events), key=lambda e: (e.at_min, e.event_id)):
+        backup[ev.truth_patch.site_id] = ev.truth_patch.backup_until_min
+    return backup
 
 
 def _authorize(scenario: ScenarioInput, plan: Plan, approval: Approval, state: VerifiedState | None):
@@ -191,7 +216,10 @@ def _check_truth(scenario: ScenarioInput, truth: EvaluatorTruth) -> None:
         if ev.operator_report.report_id in {r.report_id for r in scenario.reports}:
             problems.append('Event report collides with initial evidence')
         p = ev.truth_patch
-        if p.crew_id not in {c.crew_id for c in scenario.crews} or p.available_until_min != ev.at_min:
+        if p.kind == 'battery':
+            if p.site_id not in {s.site_id for s in scenario.sites} or p.backup_until_min < ev.at_min:
+                problems.append(f'{ev.event_id}: invalid battery patch')
+        elif p.crew_id not in {c.crew_id for c in scenario.crews} or p.available_until_min != ev.at_min:
             problems.append(f'{ev.event_id}: invalid crew patch')
     if problems:
         raise SimulationRejected(problems)
@@ -208,10 +236,12 @@ def _run(scenario, truth, plan_actions, events, *, road_by_edge, parents, servic
     t_gen = {g.generator_id: g for g in truth.generators}
     options = {o.action_id: o for o in scenario.action_options}
     until = {cid: c.available_until_min for cid, c in t_crew.items()}
+    backup = {k: v.backup_until_min for k, v in truth.sites.items()}
     patched = {}
     for ev in sorted(events, key=lambda e: (e.at_min, e.event_id)):
         p = ev.truth_patch
-        patched[p.crew_id] = min(patched.get(p.crew_id, p.available_until_min), p.available_until_min)
+        if p.kind == 'crew_loss':
+            patched[p.crew_id] = min(patched.get(p.crew_id, p.available_until_min), p.available_until_min)
 
     timeline = []   # (time, order, tiebreak, kind, payload)
     outcomes = {}
@@ -260,6 +290,14 @@ def _run(scenario, truth, plan_actions, events, *, road_by_edge, parents, servic
             if a.kind == 'generator_deploy':
                 timeline.append((a.work_end_min + t_gen[a.generator_id].autonomy_minutes, 'generator_expired',
                                  a.generator_id, {'generator_id': a.generator_id, 'site_id': a.target_id}))
+    for site, end in backup.items():
+        if end is not None:
+            timeline.append((end, 'backup_expired', site, {'site_id': site}))
+    for ev in battery_events(events):
+        p = ev.truth_patch
+        timeline.append((ev.at_min, 'backup_changed', p.site_id,
+                         {'site_id': p.site_id, 'backup_until_min': p.backup_until_min}))
+        timeline.append((p.backup_until_min, 'backup_expired', p.site_id, {'site_id': p.site_id}))
     for ev in events:
         timeline.append((ev.at_min, 'observation', ev.event_id,
                          {'event_id': ev.event_id, 'report_id': ev.operator_report.report_id,
@@ -286,8 +324,12 @@ def _run(scenario, truth, plan_actions, events, *, road_by_edge, parents, servic
                     gen_site[a['generator_id']] = a['target_id']
             elif kind == 'generator_expired':
                 gen_site.pop(key, None)
+            elif kind == 'backup_changed':
+                backup[key] = payload['backup_until_min']
+            elif kind == 'backup_expired' and backup.get(key) != t:
+                continue  # superseded by a later battery change
             log.append({'t': t, 'type': kind, **payload})
-        powered = {s for s, g in grid.items() if g} | set(gen_site.values())
+        powered = {s for s, g in grid.items() if g} | set(gen_site.values()) | battery_powered(backup, b)
         avail = evaluate_services(parents, scenario.core_id, services, equipment, powered, links)
         end = boundaries[i + 1] if i + 1 < len(boundaries) else horizon
         segments.append(Segment(b, end, avail))
@@ -302,8 +344,12 @@ def _run(scenario, truth, plan_actions, events, *, road_by_edge, parents, servic
             else: gen_site[payload['generator_id']] = payload['target_id']
         elif kind == 'generator_expired':
             gen_site.pop(key, None)
+        elif kind == 'backup_changed':
+            backup[key] = payload['backup_until_min']
+        elif kind == 'backup_expired' and backup.get(key) != t:
+            continue
         log.append({'t': t, 'type': kind, **payload})
-    powered = {s for s, g in grid.items() if g} | set(gen_site.values())
+    powered = {s for s, g in grid.items() if g} | set(gen_site.values()) | battery_powered(backup, horizon)
     final = evaluate_services(parents, scenario.core_id, services, equipment, powered, links)
     log.append({'t': horizon, 'type': 'availability', 'available_services': sorted(final),
                 'weighted_available': sum(s.weight for s in services if s.service_id in final)})
@@ -335,9 +381,10 @@ def _simulate_static(scenario: ScenarioInput, approved_plan: Plan, approval: App
                   horizon=scenario.horizon_min)
     events = [e for e in isolated_truth.future_events if e.at_min < scenario.horizon_min]
     log, segments, outcomes = _run(scenario, isolated_truth, approved_plan.actions, events, **kwargs)
-    _, base_segments, _ = _run(scenario, isolated_truth, [], [], **kwargs)
+    _, base_segments, _ = _run(scenario, isolated_truth, [], battery_events(events), **kwargs)
 
-    metrics = compute_metrics(services, segments, scenario.horizon_min)
+    backup_end = backup_end_by_service(scenario.services, effective_backup(isolated_truth, events))
+    metrics = compute_metrics(services, segments, scenario.horizon_min, backup_end)
     base = compute_metrics(services, base_segments, scenario.horizon_min)
     metrics['baseline_weighted_downtime_min'] = base['weighted_downtime_min']
     metrics['weighted_downtime_reduction_min'] = base['weighted_downtime_min'] - metrics['weighted_downtime_min']

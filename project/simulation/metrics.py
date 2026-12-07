@@ -46,7 +46,32 @@ def service_intervals(segments: Iterable[Segment], service_id: str) -> list[list
     return out
 
 
-def compute_metrics(services: list[ServiceRef], segments: list[Segment], horizon_min: int) -> dict:
+def outage_metrics(services: list[ServiceRef], segments: list[Segment], horizon_min: int,
+                   backup_end: dict[str, int]) -> dict:
+    """Gap 2 metrics; added only for incidents whose truth has battery sites.
+
+    ``longest_outage_min``: the longest continuous unavailable interval of any
+    service in ``[0, horizon)``. ``dark_after_backup_min``: minutes a service at
+    a battery site was unavailable at or after its battery ran out
+    (``backup_end`` maps service_id -> the minute the battery actually ended).
+    """
+    longest = 0
+    dark = 0
+    for s in services:
+        up = service_intervals(segments, s.service_id)
+        cursor = 0
+        for start, end in up + [[horizon_min, horizon_min]]:
+            longest = max(longest, start - cursor)
+            cursor = end
+        ended = backup_end.get(s.service_id)
+        if ended is not None and ended < horizon_min:
+            covered = sum(max(0, end - max(start, ended)) for start, end in up)
+            dark += (horizon_min - ended) - covered
+    return {'longest_outage_min': longest, 'dark_after_backup_min': dark}
+
+
+def compute_metrics(services: list[ServiceRef], segments: list[Segment], horizon_min: int,
+                    backup_end: dict[str, int] | None = None) -> dict:
     ids = [s.service_id for s in services]
     if len(ids) != len(set(ids)):
         raise ValueError('Duplicate service IDs; each service is counted once')
@@ -87,4 +112,5 @@ def compute_metrics(services: list[ServiceRef], segments: list[Segment], horizon
         'first_restoration_min': first_restoration,
         'services_available_at_horizon_end': len(final),
         'unmet_needs_count': n - len(final),
+        **(outage_metrics(services, segments, horizon_min, backup_end) if backup_end is not None else {}),
     }
