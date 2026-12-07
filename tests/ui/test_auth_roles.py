@@ -123,3 +123,12 @@ def test_ui_disables_actions_by_role(ui_root, monkeypatch):
     at.button(key='approve_plan').click().run()
     approval = at.session_state[SESSION_KEY].core.approval
     assert not at.exception and approval.decision == 'approve' and approval.operator_id == MANAGER.label
+
+
+def test_role_switch_keeps_a_non_default_incident_and_its_plan():
+    from project.ui.app import picker_value
+    keys = ['demo/DEMO-005.json', 'demo/DEMO-006.json']
+    # After sign-in the picker value is gone; the session still works on DEMO-006.
+    assert picker_value(None, 'demo/DEMO-006.json', keys, 0) == 'demo/DEMO-006.json'
+    assert picker_value('demo/DEMO-005.json', 'demo/DEMO-006.json', keys, 0) == 'demo/DEMO-005.json'  # user choice wins
+    assert picker_value(None, 'gone.json', keys, 0) == 'demo/DEMO-005.json'
