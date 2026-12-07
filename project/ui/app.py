@@ -127,6 +127,18 @@ def _settings(health, session, choice, user=None, root=None):
         st.write('Pending: independent human benchmark audit and production identity (SSO/MFA).')
 
 
+def picker_value(current, session_key, keys, default_index):
+    """Incident the picker should show. The picker is not rendered on the sign-in page, so Streamlit
+    forgets its value while roles switch: restore the incident the session is still working on
+    before falling back to the default, otherwise a sign-out/sign-in clears a non-default plan.
+    A data publication may also remove the previously selected fixture."""
+    if current in keys:
+        return current
+    if session_key in keys:
+        return session_key
+    return keys[default_index]
+
+
 def render_app(root=None):
     root = Path(root) if root is not None else Path(__file__).resolve().parents[2]
     load_dotenv(root / '.env', override=False)
@@ -155,9 +167,8 @@ def render_app(root=None):
             pending = st.session_state.pop('pending_scenario', None)
             if pending in by_key:
                 st.session_state['scenario_picker'] = pending
-            # A data publication may remove the previously selected development fixture.
-            if st.session_state.get('scenario_picker') not in by_key:
-                st.session_state['scenario_picker'] = keys[catalog.default_index]
+            st.session_state['scenario_picker'] = picker_value(
+                st.session_state.get('scenario_picker'), session.selected_key, keys, catalog.default_index)
             key = st.selectbox('Scenario', keys, format_func=lambda key: by_key[key].label,
                                key='scenario_picker', label_visibility='collapsed')
             choice = by_key[key]
