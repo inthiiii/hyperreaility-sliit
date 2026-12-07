@@ -1,7 +1,9 @@
 """Build DEMO-006, the Gap 2 incident: a waiting site whose battery runs out early.
 
-Writes the visible input and the evaluator truth, then refreshes the two rows of
-data/file_manifest.csv for those files. Tune the numbers in TUNING and re-run:
+Writes the raw source, the visible input and the evaluator truth (the same
+layout prepare_data.py produces), then refreshes their rows in
+data/file_manifest.csv. DEMO-006 is not in the case index, so prepare_data.py
+neither rebuilds nor removes it. Tune the numbers in TUNING and re-run:
 
     python scripts/build_demo006.py
 
@@ -20,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.prepare_data import csv_rows, write_json  # noqa: E402
 
+RAW = ROOT / 'data/raw/synthetic/demo/DEMO-006.json'
 INPUT = ROOT / 'data/processed/agent_inputs/demo/DEMO-006.json'
 TRUTH = ROOT / 'data/evaluation/ground_truth/demo/DEMO-006.json'
 MANIFEST = ROOT / 'data/file_manifest.csv'
@@ -98,8 +101,10 @@ def build(t=TUNING):
             {'action_id': 'GEN-G1-S03', 'duration_minutes': 15, 'generator_id': 'G1', 'kind': 'generator_deploy',
              'location': 'S03', 'required_skill': 'generator', 'target_id': 'S03'},
         ],
-        'reports': [{'observed_at_min': 0, 'received_at_min': 0, 'report_id': rid, 'source_type': src, 'text': text}
-                    for rid, src, text in reports],
+        # Same order prepare_data.py gives processed reports.
+        'reports': sorted([{'observed_at_min': 0, 'received_at_min': 0, 'report_id': rid, 'source_type': src,
+                            'text': text} for rid, src, text in reports],
+                          key=lambda r: (r['received_at_min'], r['observed_at_min'], r['report_id'])),
         'policy': policy,
     }
     truth_sites = {k: {'equipment_ok': eq, 'grid_power_ok': grid} for k, (eq, grid) in site_state.items()}
@@ -138,9 +143,9 @@ def refresh_manifest():
     """Same rows prepare_data.py would write for these two files."""
     with MANIFEST.open(encoding='utf-8', newline='') as stream:
         rows = list(csv.DictReader(stream))
-    names = {p.relative_to(ROOT).as_posix() for p in (INPUT, TRUTH)}
+    names = {p.relative_to(ROOT).as_posix() for p in (RAW, INPUT, TRUTH)}
     rows = [r for r in rows if r['path'] not in names]
-    for path in (INPUT, TRUTH):
+    for path in (RAW, INPUT, TRUTH):
         content = path.read_bytes()
         rows.append({'path': path.relative_to(ROOT).as_posix(), 'bytes': len(content),
                      'sha256': hashlib.sha256(content).hexdigest(), 'origin': 'synthetic'})
@@ -151,7 +156,12 @@ def refresh_manifest():
 
 if __name__ == '__main__':
     scenario, truth = build()
+    metadata = {'category': 'gap2_battery_deterioration', 'intended_split': 'demo',
+                'origin': 'hand-built by scripts/build_demo006.py for the Gap 2 finals demo',
+                'review_status': 'UNREVIEWED_DRAFT', 'scenario_id': 'DEMO-006', 'seed': None,
+                'site_count': len(scenario['sites']), 'split_status': 'demo only; not in the case index or any benchmark'}
+    write_json(RAW, {'metadata': metadata, 'agent_input': scenario, 'evaluation_truth': truth})
     write_json(INPUT, scenario)
     write_json(TRUTH, truth)
     refresh_manifest()
-    print(f'Wrote {INPUT.relative_to(ROOT)} and {TRUTH.relative_to(ROOT)}; manifest refreshed.')
+    print('Wrote', ', '.join(str(p.relative_to(ROOT)) for p in (RAW, INPUT, TRUTH)), '; manifest refreshed.')

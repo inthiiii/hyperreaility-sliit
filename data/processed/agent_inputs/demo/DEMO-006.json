@@ -151,6 +151,13 @@
     {
       "observed_at_min": 0,
       "received_at_min": 0,
+      "report_id": "NMS-001",
+      "source_type": "authoritative_snapshot",
+      "text": "NMS telemetry: S03 mains down, running on battery until minute 600."
+    },
+    {
+      "observed_at_min": 0,
+      "received_at_min": 0,
       "report_id": "REP-001",
       "source_type": "authoritative_snapshot",
       "text": "S01: equipment has failed."
@@ -175,13 +182,6 @@
       "report_id": "REP-004",
       "source_type": "authoritative_snapshot",
       "text": "L04: backhaul link has failed."
-    },
-    {
-      "observed_at_min": 0,
-      "received_at_min": 0,
-      "report_id": "NMS-001",
-      "source_type": "authoritative_snapshot",
-      "text": "NMS telemetry: S03 mains down, running on battery until minute 600."
     },
     {
       "observed_at_min": 0,

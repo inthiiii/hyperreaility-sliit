@@ -18,7 +18,7 @@ HIDDEN_KEYS = {'evaluation_truth', 'expected_report_facts', 'future_events', 'tr
 loader = CaseLoader()
 CASES = loader.case_ids()
 # The generated starter pack (raw -> processed by scripts/prepare_data.py). DEMO-006 is
-# the hand-built Gap 2 demo (scripts/build_demo006.py): it has no raw file or index entry.
+# the hand-built Gap 2 demo (scripts/build_demo006.py): it has a raw source but no index entry.
 STARTER = [m['scenario_id'] for m in json.loads((DATA / 'evaluation/case_index.json').read_text(encoding='utf-8'))]
 HAND_BUILT = {'DEMO-006'}
 
@@ -66,7 +66,7 @@ def test_case_loads_and_truth_references_match(case):
             assert ev.truth_patch.crew_id in {c.crew_id for c in scenario.crews}
 
 
-@pytest.mark.parametrize('case', STARTER)
+@pytest.mark.parametrize('case', CASES)
 def test_unknowns_preserved_between_raw_and_processed(case):
     split = loader.find(case).parent.name
     raw = json.loads((DATA / 'raw/synthetic' / split / f'{case}.json').read_text(encoding='utf-8'))
@@ -161,7 +161,7 @@ def test_agent_facing_packages_never_reach_truth_or_simulator():
 # ---- provenance ----------------------------------------------------------------
 def test_manifest_checksums_match():
     rows = list(csv.DictReader((DATA / 'file_manifest.csv').open(encoding='utf-8')))
-    assert len(rows) == 203  # 201 generated files + the two DEMO-006 files
+    assert len(rows) == 204  # 201 generated files + the three DEMO-006 files
     text_suffix = {'.json', '.csv', '.md', '.txt', '.geojson', '.py'}
     for row in rows:
         path = DATA / row['path'] if (DATA / row['path']).exists() else REPO_ROOT / row['path']

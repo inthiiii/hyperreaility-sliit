@@ -13,8 +13,8 @@ ROOT=Path(__file__).resolve().parents[2]
 
 
 def test_all_inputs_and_literal_fact_labels_audit_cleanly():
-    report=audit(ROOT)
-    assert report['case_count']==31 and report['human_review']=='PENDING'
+    report=audit(ROOT)  # 31 indexed cases + the hand-built DEMO-006
+    assert report['case_count']==32 and report['human_review']=='PENDING'
     assert report['held_out_validity']=='NOT_ESTABLISHED'
     assert sum(row['report_labels_checked'] for row in report['cases'])>31
 
@@ -23,7 +23,7 @@ def test_freeze_is_immutable_and_detects_modified_data(tmp_path):
     shutil.copytree(ROOT/'data',tmp_path/'data')
     target=tmp_path/'docs/evaluation/FROZEN_DATASET.json'
     snapshot=freeze(tmp_path,target)
-    assert len(snapshot['files'])==201
+    assert len(snapshot['files'])==204  # includes the three DEMO-006 files
     check_frozen(tmp_path)
     with pytest.raises(FileExistsError):freeze(tmp_path,target)
     p=tmp_path/'data/processed/agent_inputs/demo/DEMO-005.json'
@@ -71,4 +71,4 @@ def test_preprocessing_reproduces_the_published_manifest_without_mutation(tmp_pa
     after={p.relative_to(tmp_path).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
            for p in (tmp_path/'data').rglob('*') if p.is_file()}
     assert before==after
-    assert check_manifest(tmp_path)==203  # 201 generated files + the two DEMO-006 files
+    assert check_manifest(tmp_path)==204  # 201 generated files + the three DEMO-006 files
