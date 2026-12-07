@@ -23,6 +23,7 @@ from project.ui.notifications import badge_counts, notifications
 from project.ui.upload_view import render_upload
 from project.ui.whatif import has_truth
 from project.ui.whatif_page import render_whatif
+from project.ui.community_care import render_community_care
 from project.ui.auth_view import current_user, render_identity, render_login, render_roles_panel
 from project.ui.theme import css_vars
 
@@ -30,9 +31,9 @@ from project.ui.brand import brand_html
 
 ICONS = {'Overview': 'space_dashboard', 'Incident': 'crisis_alert', 'Map': 'map', 'Planning': 'hub',
          'Field work': 'engineering', 'Results': 'monitoring', 'What-if': 'alt_route', 'Benchmark': 'speed',
-         'History': 'history', 'Settings': 'settings'}
-PAGES = ('Overview', 'Incident', 'Map', 'Planning', 'Field work', 'Results', 'What-if', 'Benchmark', 'History',
-         'Settings')
+         'Community care': 'volunteer_activism', 'History': 'history', 'Settings': 'settings'}
+PAGES = ('Overview', 'Incident', 'Map', 'Planning', 'Field work', 'Community care', 'Results', 'What-if', 'Benchmark',
+         'History', 'Settings')
 
 
 def _pill(text, amber=False):
@@ -183,7 +184,7 @@ def render_app(root=None):
             session.clear_selection()
             st.warning('No valid visible scenarios found.')
         render_upload(root, catalog, choice, user)
-        todo = notifications(session, choice, user)
+        todo = notifications(session, choice, user, root)
         counts = badge_counts(todo)
         with nav:
             page = st.radio('Workspace navigation', PAGES, key='workspace_page', label_visibility='collapsed',
@@ -233,6 +234,8 @@ def render_app(root=None):
         render_field_page(choice, session, root)
     elif page == 'What-if':
         render_whatif(choice, session, root)
+    elif page == 'Community care':
+        render_community_care(choice, session, root)
     else:
         render_results(session, choice)
         if choice is not None and choice.source != 'development_fixture' and has_truth(choice):
