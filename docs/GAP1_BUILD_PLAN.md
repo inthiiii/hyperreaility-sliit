@@ -292,3 +292,19 @@ These measure coordination, not aid delivered or lives saved. We give no improve
 - The watch list checks each site's own equipment, link and power.
 - Planned times are plans, not promises.
 - The human study is still pending.
+
+## 9. Enhancement: when a low-priority area has a life-safety need
+
+The care queue alone had a hole: crews and generators go to the high-priority towers, so an urgent need in a waiting area could still sit behind them. Now:
+
+- **Life-safety rule (fixed, no model):** urgent, needs medicine or evacuation (or vulnerable people), and network help is 60+ minutes away or not scheduled.
+- **Response monitor** at the top of Community care. It shows:
+  - a response clock per request;
+  - targets: an urgent referral sent within 15 min and acknowledged within 30 (others within 60 and 120);
+  - a breach flag and one **quick action** per row.
+- **Escalate now** (coordinator) → **manager decision** (Restoration Manager):
+  - *raise network priority*: a signed request to replan with this area first; the approved plan stays bound until a new plan is approved;
+  - or *keep*: the humanitarian response only.
+  - The manager gets a sidebar badge.
+- **Share with agencies:** a group-level situation report (JSON `relink-care-sitrep/1` and CSV) for disaster management, health and relief agencies. It has no names, phone numbers or reporter fields, and says that counts can overlap.
+- **Coming soon (disabled button):** a live agency link plus cell broadcast to every phone in a waiting area.

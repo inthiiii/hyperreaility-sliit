@@ -181,3 +181,41 @@ def test_care_writes_never_change_the_plan_state_or_approval(root):
     service.record_checkin(root, rid, COORD, ['medicine'], now=NOW)
     assert (session.core.current.plan.plan_id, digest(session.core.current.state), choice.content_hash) == before
     assert active_approval(session, choice) == approval
+
+
+def test_life_safety_needs_are_escalated_and_only_the_manager_decides(root):
+    choice, session = planned(root)
+    rid = register(root, choice, session).request_id                        # S03: medicine, urgent, help at 270
+    areas = service.waiting_areas(choice, session, root)
+    row = service.response_monitor(root, 'DEMO-006', areas, 0, NOW)[0]
+    assert row['life_safety'] and row['next_action'] == 'Escalate to the Restoration Manager'
+    with pytest.raises(CareBlocked):
+        service.escalate(root, rid, COORD, '  ', now=NOW)
+    service.escalate(root, rid, COORD, '25 people need medicine; network help is hours away.', now=NOW)
+    assert [r.request_id for r in service.pending_reviews(root, 'DEMO-006')] == [rid]
+    with pytest.raises(PermissionDenied):
+        service.decide_priority_review(root, rid, COORD, 'raise_network_priority', 'x', now=NOW)
+    service.decide_priority_review(root, rid, MANAGER, 'raise_network_priority', 'Life first.', now=NOW)
+    assert service.pending_reviews(root, 'DEMO-006') == []
+    later = service.response_monitor(root, 'DEMO-006', areas, 0, NOW + timedelta(minutes=20))[0]
+    assert later['review'] == 'raise_network_priority' and later['breached']   # referral not sent within 15 min
+
+
+def test_not_urgent_or_soon_served_requests_are_not_life_safety(root):
+    choice, session = planned(root)
+    register(root, choice, session, site_id='S04', urgent=False)
+    areas = service.waiting_areas(choice, session, root)
+    assert not service.response_monitor(root, 'DEMO-006', areas, 0, NOW)[0]['life_safety']
+
+
+def test_situation_report_is_shareable_and_has_no_personal_fields(root):
+    choice, session = planned(root)
+    register(root, choice, session)
+    areas = service.waiting_areas(choice, session, root)
+    report = service.situation_report(root, choice, areas, NOW)
+    assert report['format'] == 'relink-care-sitrep/1' and report['summary']['life_safety_open'] == 1
+    group = report['groups'][0]
+    assert group['suggested_authorities'] == ['Medical response team', 'Water relief team']
+    assert not {'recorded_by', 'source', 'notes', 'name', 'phone'} & set(group)
+    csv_text = service.situation_csv(report)
+    assert csv_text.splitlines()[0].startswith('reference,area_id') and 'S03' in csv_text

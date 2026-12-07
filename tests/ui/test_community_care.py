@@ -63,7 +63,7 @@ def test_page_lists_waiting_communities_from_the_plan(root, monkeypatch):
     assert set(table['Area']) == {'Fictional site 02 (S02)', 'Fictional site 03 (S03)', 'Fictional site 04 (S04)'}
     assert set(table['Needs']) == {'Needs not collected'}
     assert [t.label for t in at.tabs] == ['Waiting communities', 'Register needs', 'Coordinate support',
-                                          'Community updates']
+                                          'Community updates', 'Share with agencies']
     assert len(at.get('form')) == 1  # the test operator may register needs
 
 
@@ -101,7 +101,7 @@ def test_demo_flow_care_queue_relay_badges_and_handover_leave_the_plan_untouched
                              relay_channel='in_person', next_checkin_at=now + timedelta(hours=1))
     at.run()
     assert not at.exception
-    queue = at.dataframe[1].value
+    queue = at.dataframe[2].value   # 0 response monitor, 1 waiting areas, 2 care queue
     assert list(queue['Area'])[0] == 'Fictional site 03 (S03)'            # first in the care queue...
     areas = {r['site_id']: r for r in service.waiting_areas(choice, session, root)}
     assert areas['S03']['network_rank'] == max(r['network_rank'] for r in areas.values())  # ...last in the network one

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from project.auth import require
 from project.care import store
+from project.care.relay import AUTHORITY
 from project.care.schemas import STATUSES, CareRequest, CareUpdate
 
 WAITING_TIERS = ('standard', 'waiting')
@@ -188,3 +189,157 @@ def record_message(root, request_id, user, recipient, channel, message, delivery
                             note=note.strip())
         store.save(conn, request, update)
     return update
+
+
+# ---- Life-safety escalation and response monitoring -------------------------------------------------
+# The towers come first in the network queue, but a life-safety need in a waiting area must not wait for them.
+# These rules are deterministic and fixed here (no model sets them); a person decides every escalation.
+
+LIFE_SAFETY_NEEDS = ('medicine', 'evacuation')
+FAR_MIN = 60                                     # network help this far away (or none) counts as "not soon"
+TARGETS = {True: {'referral_sent': 15, 'authority_acknowledged': 30},     # urgent: minutes from report
+           False: {'referral_sent': 60, 'authority_acknowledged': 120}}
+PRIORITY_DECISIONS = ('raise_network_priority', 'keep_network_priority')
+
+
+def life_safety(request, area, current_min) -> bool:
+    """Urgent, a life-safety need (or vulnerable people), and the network will not reach the area soon."""
+    if request.status == 'handed_over' or not request.urgent:
+        return False
+    serious = any(n in LIFE_SAFETY_NEEDS for n in request.needs) or bool(request.vulnerable_count)
+    planned = (area or {}).get('scheduled_at_min')
+    far = planned is None or planned - current_min >= FAR_MIN
+    return serious and far
+
+
+def response_monitor(root, scenario_id, areas, current_min, now=None) -> list[dict]:
+    """One row per open request: the response clock, the next target, whether it is breached, the escalation state
+    and the next quick action. Life-safety rows first."""
+    now = _now(now)
+    by_site = {a['site_id']: a for a in areas}
+    rows = []
+    for row in care_queue(root, scenario_id, now):
+        request = row['request']
+        if not row['open']:
+            continue
+        updates = history(root, request.request_id)
+        reached = {u.status_to: u.at for u in updates if u.kind == 'status'}
+        escalation = next((u for u in reversed(updates) if u.kind == 'escalation'), None)
+        review = next((u for u in reversed(updates) if u.kind == 'priority_review'), None)
+        age = int((now - request.created_at).total_seconds() // 60)
+        target, due_in = None, None
+        for step, limit in TARGETS[request.urgent].items():
+            if step not in reached:
+                target, due_in = step, limit - age
+                break
+        flag = life_safety(request, by_site.get(request.site_id), current_min)
+        if flag and escalation is None:
+            action = 'Escalate to the Restoration Manager'
+        elif escalation is not None and review is None:
+            action = 'Manager decision on network priority'
+        elif request.status in ('reported', 'referral_prepared'):
+            action = 'Send the referral to the authority'
+        elif row['overdue']:
+            action = 'Check in with the community'
+        else:
+            action = 'Wait for authority acknowledgement' if request.status == 'referral_sent' else 'Confirm handover'
+        rows.append({'request': request, 'age_min': age, 'life_safety': flag, 'target': target, 'due_in_min': due_in,
+                     'breached': due_in is not None and due_in < 0, 'overdue': row['overdue'],
+                     'escalated': escalation is not None, 'review': review.recipient if review else None,
+                     'next_action': action})
+    return sorted(rows, key=lambda r: (not r['life_safety'], not r['breached'], not r['request'].urgent,
+                                       r['request'].created_at))
+
+
+def escalate(root, request_id, user, note, now=None) -> CareUpdate:
+    """Ask the Restoration Manager to weigh a life-safety need against the network queue."""
+    require(user, 'coordinate_care')
+    if not note.strip():
+        raise CareBlocked('Say why this cannot wait for the network (a short note is required).')
+    with store.connect(root) as conn:
+        request = _load(conn, request_id)
+        update = CareUpdate(update_id=str(uuid4()), request_id=request_id, kind='escalation', actor=user.label,
+                            at=_now(now), recipient='Restoration Manager', note=note.strip())
+        store.save(conn, request, update)
+    return update
+
+
+def decide_priority_review(root, request_id, user, decision, note, now=None) -> CareUpdate:
+    """The manager's answer. Raising network priority is recorded as a signed request to replan with this area
+    first; it never edits the approved plan or policy by itself (approvals stay bound to the plan and state)."""
+    require(user, 'decide_priority')
+    if decision not in PRIORITY_DECISIONS:
+        raise CareBlocked('Choose raise or keep.')
+    if not note.strip():
+        raise CareBlocked('Record the reason for this decision.')
+    with store.connect(root) as conn:
+        request = _load(conn, request_id)
+        updates = store.list_updates(conn, request_id)
+        if not any(u.kind == 'escalation' for u in updates):
+            raise CareBlocked('Nothing was escalated for this request.')
+        update = CareUpdate(update_id=str(uuid4()), request_id=request_id, kind='priority_review', actor=user.label,
+                            at=_now(now), recipient=decision, note=note.strip())
+        store.save(conn, request, update)
+    return update
+
+
+def pending_reviews(root, scenario_id) -> list[CareRequest]:
+    out = []
+    for request in list_requests(root, scenario_id):
+        kinds = [u.kind for u in history(root, request.request_id)]
+        if 'escalation' in kinds and 'priority_review' not in kinds[kinds.index('escalation'):]:
+            out.append(request)
+    return out
+
+
+def situation_report(root, choice, areas, now=None) -> dict:
+    """A shareable report for disaster management and relief agencies: group-level only, no personal data.
+    Counts are reported people per group; groups may overlap, so they are not unique victims."""
+    now = _now(now)
+    scenario = choice.scenario
+    monitor = {r['request'].request_id: r for r in response_monitor(root, scenario.scenario_id, areas,
+                                                                       scenario.current_time_min, now)}
+    labels = {s.site_id: s for s in scenario.sites}
+    groups = []
+    for row in care_queue(root, scenario.scenario_id, now):
+        r = row['request']
+        site = labels.get(r.site_id)
+        m = monitor.get(r.request_id, {})
+        groups.append({
+            'reference': r.request_id, 'area_id': r.site_id, 'area_label': site.label if site else r.site_id,
+            'district': getattr(site, 'district', None), 'lat': getattr(site, 'lat', None),
+            'lon': getattr(site, 'lon', None), 'meeting_point': r.landmark, 'group': r.group_ref,
+            'people_reported': r.people_count, 'vulnerable_reported': r.vulnerable_count,
+            'needs_reported': list(r.needs), 'needs_outstanding': row['outstanding_needs'], 'urgent': r.urgent,
+            'life_safety': m.get('life_safety', False), 'status': r.status, 'reported_at_utc': r.created_at.isoformat(),
+            'next_checkin_utc': r.next_checkin_at.isoformat(), 'checkin_overdue': row['overdue'],
+            'response_target_breached': m.get('breached', False),
+            'suggested_authorities': sorted({AUTHORITY[n]
+                                             for n in row['outstanding_needs']}),
+            'network_repair_planned_at_min': next((a['scheduled_at_min'] for a in areas if a['site_id'] == r.site_id),
+                                                  None)})
+    return {'format': 'relink-care-sitrep/1', 'generated_at_utc': now.isoformat(), 'incident': scenario.scenario_id,
+            'incident_minute': scenario.current_time_min, 'synthetic': True,
+            'notes': ['Group-level data only; no names or phone numbers are recorded.',
+                      'people_reported is per group; groups may overlap and must not be summed as unique people.',
+                      'Network repair times are plans, not promises. Authority actions in this demo are simulated.'],
+            'summary': {'groups': len(groups), 'open': sum(g['status'] != 'handed_over' for g in groups),
+                        'urgent_open': sum(g['urgent'] and g['status'] != 'handed_over' for g in groups),
+                        'life_safety_open': sum(g['life_safety'] for g in groups),
+                        'checkins_overdue': sum(g['checkin_overdue'] for g in groups)},
+            'groups': groups}
+
+
+def situation_csv(report) -> str:
+    import csv, io
+    fields = ['reference', 'area_id', 'area_label', 'district', 'lat', 'lon', 'meeting_point', 'group',
+              'people_reported', 'vulnerable_reported', 'needs_outstanding', 'urgent', 'life_safety', 'status',
+              'reported_at_utc', 'next_checkin_utc', 'checkin_overdue', 'response_target_breached',
+              'suggested_authorities', 'network_repair_planned_at_min']
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=fields, extrasaction='ignore')
+    writer.writeheader()
+    for g in report['groups']:
+        writer.writerow({**g, 'needs_outstanding': ';'.join(g['needs_outstanding']),
+                         'suggested_authorities': ';'.join(g['suggested_authorities'])})
+    return out.getvalue()

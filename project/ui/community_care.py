@@ -90,7 +90,10 @@ def render_community_care(choice, session, root):
             st.error(f'Check-in overdue: {request.site_id} · {request.landmark} · group {request.group_ref} '
                      f'(due {_clock(request.next_checkin_at)}). Contact the community and record a check-in.')
 
-    tabs = st.tabs(['Waiting communities', 'Register needs', 'Coordinate support', 'Community updates'])
+    _monitor(root, user, choice, areas, labels, now)
+
+    tabs = st.tabs(['Waiting communities', 'Register needs', 'Coordinate support', 'Community updates',
+                    'Share with agencies'])
     with tabs[0]:
         _waiting(areas)
     with tabs[1]:
@@ -99,6 +102,8 @@ def render_community_care(choice, session, root):
         _coordinate(root, user, queue, late, by_site, labels)
     with tabs[3]:
         _updates(root, user, queue, by_site, labels, result, scenario)
+    with tabs[4]:
+        _share(root, user, choice, areas, now)
 
 
 def _waiting(areas):
@@ -282,6 +287,100 @@ def _updates(root, user, queue, by_site, labels, result, scenario):
     st.caption('Prepared, sent and received are recorded separately. Nothing is sent from this page.')
 
 
+DECISION_LABELS = {'raise_network_priority': 'Raise network priority (replan with this area first)',
+                   'keep_network_priority': 'Keep network priority (humanitarian response only)'}
+
+
+def _monitor(root, user, choice, areas, labels, now):
+    """Response monitor: life-safety first, a response clock per request and one quick action each."""
+    rows = service.response_monitor(root, choice.scenario.scenario_id, areas, choice.scenario.current_time_min, now)
+    st.subheader('Response monitor')
+    st.caption(f'Life-safety = urgent, needs medicine or evacuation (or vulnerable people), and network help is '
+               f'{service.FAR_MIN}+ minutes away or not scheduled. Targets from report: urgent referral sent in '
+               f'{service.TARGETS[True]["referral_sent"]} min and acknowledged in '
+               f'{service.TARGETS[True]["authority_acknowledged"]} min; others '
+               f'{service.TARGETS[False]["referral_sent"]} and {service.TARGETS[False]["authority_acknowledged"]} min.')
+    if not rows:
+        st.caption('No open request. Register needs to start monitoring.')
+        return
+    st.dataframe([{
+        'Area': f"{labels.get(r['request'].site_id, r['request'].site_id)} ({r['request'].site_id})",
+        'Group': r['request'].group_ref, 'People': r['request'].people_count,
+        'Life-safety': 'YES' if r['life_safety'] else '', 'Waiting (min)': r['age_min'],
+        'Next target': (f"{r['target'].replace('_', ' ')} " +
+                        (f"overdue by {-r['due_in_min']} min" if r['breached'] else f"in {r['due_in_min']} min"))
+                       if r['target'] else 'done',
+        'Escalation': (DECISION_LABELS.get(r['review'], r['review']) if r['review'] else
+                       'waiting for manager' if r['escalated'] else ''),
+        'Next action': r['next_action'],
+    } for r in rows], hide_index=True, width='stretch')
+    for r in rows:
+        request, rid = r['request'], r['request'].request_id
+        if not (r['life_safety'] or r['breached']):
+            continue
+        box = st.container(border=True)
+        box.error(f"{'LIFE-SAFETY' if r['life_safety'] else 'TARGET MISSED'}: {request.site_id} · {request.landmark} · "
+                  f"{request.people_count} people · {_needs(request.needs)}. Next: {r['next_action']}.")
+        if r['next_action'] == 'Escalate to the Restoration Manager' and can(user, 'coordinate_care'):
+            note = box.text_input('Why this cannot wait for the network', key=f'care_esc_note_{rid}',
+                                  value=f'{request.people_count} people need {_needs(request.needs)}; network help is '
+                                        'not soon.')
+            if box.button('Escalate now', key=f'care_esc_{rid}', type='primary'):
+                _run(lambda: service.escalate(root, rid, user, note), 'Escalated to the Restoration Manager.')
+        elif r['next_action'] == 'Manager decision on network priority':
+            if can(user, 'decide_priority'):
+                choice_ = box.radio('Decision', service.PRIORITY_DECISIONS, key=f'care_dec_{rid}',
+                                    format_func=lambda d: DECISION_LABELS[d])
+                note = box.text_input('Reason', key=f'care_dec_note_{rid}')
+                if box.button('Record decision', key=f'care_dec_btn_{rid}', type='primary'):
+                    _run(lambda: service.decide_priority_review(root, rid, user, choice_, note),
+                         'Decision recorded.')
+                box.caption('Raising priority is a signed request to replan with this area first; the approved plan '
+                            'stays unchanged until a new plan is generated and approved.')
+            else:
+                box.caption('Waiting for the Restoration Manager. ' + needs_role('decide_priority'))
+        elif r['next_action'] == 'Send the referral to the authority' and can(user, 'coordinate_care'):
+            nxt = _next_status(request.status)
+            if box.button(f'Quick action: mark {STATUS_LABELS[nxt].lower()}', key=f'care_quick_{rid}', type='primary'):
+                _run(lambda: service.advance_status(root, rid, user, nxt,
+                                                    'Quick action from the response monitor (simulated).'),
+                     f'{request.site_id}: {STATUS_LABELS[nxt]}')
+        if any(u for u in [r['review']] if u == 'raise_network_priority'):
+            box.info('Manager raised network priority: the coordinator replans on Planning with this area first.')
+
+
+def _share(root, user, choice, areas, now):
+    st.subheader('Share with agencies')
+    st.caption('A situation report for disaster management, health and relief agencies: group-level, no names or '
+               'phone numbers. Standard JSON and CSV, so any agency system or spreadsheet can read it.')
+    report = service.situation_report(root, choice, areas, now)
+    cols = st.columns(5)
+    for col, (label, key) in zip(cols, [('Groups', 'groups'), ('Open', 'open'), ('Urgent open', 'urgent_open'),
+                                        ('Life-safety', 'life_safety_open'), ('Overdue', 'checkins_overdue')]):
+        col.metric(label, report['summary'][key])
+    if not can(user, 'export_records'):
+        st.caption(needs_role('export_records'))
+    else:
+        import json
+        stamp = now.strftime('%Y%m%dT%H%MZ')
+        left, right = st.columns(2)
+        left.download_button('Download situation report (JSON)', json.dumps(report, indent=2),
+                             file_name=f'relink-care-{report["incident"]}-{stamp}.json', mime='application/json',
+                             key='care_share_json')
+        right.download_button('Download situation report (CSV)', service.situation_csv(report),
+                              file_name=f'relink-care-{report["incident"]}-{stamp}.csv', mime='text/csv',
+                              key='care_share_csv')
+    with st.expander('What is shared'):
+        st.json(report['summary'])
+        st.write('; '.join(report['notes']))
+    st.html('<div style="margin-top:14px"><button disabled title="Coming soon in a future release" '
+            'style="width:100%;padding:14px 18px;border-radius:12px;border:1px solid var(--rl-border-strong);'
+            'background:var(--rl-bg);color:var(--rl-text-2);font-weight:600;cursor:not-allowed;text-align:left">'
+            '📡 Live agency link + cell broadcast: push alerts to every phone in a waiting area and stream this '
+            'report to the national disaster management system in real time'
+            '<span style="float:right;color:var(--rl-amber)">Coming soon · future release</span></button></div>')
+
+
 def care_badges(root, choice, user, now=None):
     """[(page, message)] for the sidebar: overdue check-ins and handovers waiting for the manager."""
     if choice is None or user is None:
@@ -297,5 +396,9 @@ def care_badges(root, choice, user, now=None):
         waiting = sum(1 for r in service.list_requests(root, sid) if r.status == 'authority_acknowledged')
         if waiting:
             out.append(('Community care', f'{waiting} handover{"s" if waiting != 1 else ""} to confirm'))
+    if can(user, 'decide_priority'):
+        reviews = len(service.pending_reviews(root, sid))
+        if reviews:
+            out.append(('Community care', f'{reviews} life-safety escalation{"s" if reviews != 1 else ""} to decide'))
     return out
 

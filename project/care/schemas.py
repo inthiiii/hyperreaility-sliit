@@ -12,7 +12,7 @@ from project.core.schemas import Contract
 NEEDS = ('food', 'water', 'medicine', 'shelter', 'evacuation', 'power_charging', 'communication')
 STATUSES = ('reported', 'referral_prepared', 'referral_sent', 'authority_acknowledged', 'handed_over')
 CHANNELS = ('representative', 'crew_courier', 'signal_point', 'notice_board', 'in_person')
-UPDATE_KINDS = ('status', 'message', 'checkin', 'interim_support')
+UPDATE_KINDS = ('status', 'message', 'checkin', 'interim_support', 'escalation', 'priority_review')
 DELIVERY = ('prepared', 'sent', 'received', 'undelivered')
 
 Need = Literal['food', 'water', 'medicine', 'shelter', 'evacuation', 'power_charging', 'communication']
@@ -77,7 +77,7 @@ class CareRequest(Contract):
 class CareUpdate(Contract):
     update_id: str = Field(min_length=1)
     request_id: str = Field(min_length=1)
-    kind: Literal['status', 'message', 'checkin', 'interim_support']
+    kind: Literal['status', 'message', 'checkin', 'interim_support', 'escalation', 'priority_review']
     actor: str = Field(min_length=1)
     at: datetime
     status_to: Status | None = None
