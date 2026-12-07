@@ -6,8 +6,8 @@ from project.ui.agent_view import inbox
 from project.ui.review_service import active_approval
 
 
-def notifications(session, choice, user):
-    """[(page, message)] for things this user can act on now."""
+def notifications(session, choice, user, root=None):
+    """[(page, message)] for things this user can act on now. `root` enables Community care badges."""
     if choice is None or user is None:
         return []
     out = []
@@ -43,6 +43,9 @@ def notifications(session, choice, user):
     if approved and can(user, 'confirm_fact') and not can(user, 'generate_plan'):
         jobs = len(result.plan.actions)
         out.append(('Field work', f'{jobs} job{"s" if jobs != 1 else ""} assigned in the approved plan'))
+    if root is not None:
+        from project.ui.community_care import care_badges
+        out.extend(care_badges(root, choice, user))
     return out
 
 
