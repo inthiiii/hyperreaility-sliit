@@ -71,4 +71,4 @@ def test_preprocessing_reproduces_the_published_manifest_without_mutation(tmp_pa
     after={p.relative_to(tmp_path).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
            for p in (tmp_path/'data').rglob('*') if p.is_file()}
     assert before==after
-    assert check_manifest(tmp_path)==201
+    assert check_manifest(tmp_path)==203  # 201 generated files + the two DEMO-006 files

@@ -1,0 +1,128 @@
+{
+  "crews": [
+    {
+      "available_from_min": 0,
+      "available_until_min": 720,
+      "crew_id": "C1",
+      "location": "DEPOT",
+      "skills": [
+        "equipment",
+        "generator"
+      ]
+    },
+    {
+      "available_from_min": 0,
+      "available_until_min": 720,
+      "crew_id": "C2",
+      "location": "DEPOT",
+      "skills": [
+        "backhaul"
+      ]
+    }
+  ],
+  "distractor_reports": [
+    {
+      "expected_resolution": "no_operational_fact",
+      "kind": "social_media",
+      "report_id": "SOC-001"
+    }
+  ],
+  "evaluation_notes": [
+    "Gap 2 demonstration case, hand-built by scripts/build_demo006.py; not part of any benchmark.",
+    "The NMS feed is simulated: the battery degradation arrives as a scheduled incident event.",
+    "Hidden truth is for evaluation/simulation, never an agent tool."
+  ],
+  "expected_report_facts": [
+    {
+      "attribute": "equipment_ok",
+      "expected_resolution": "verified",
+      "report_id": "REP-001",
+      "reported_value": false,
+      "target_id": "S01",
+      "target_type": "site"
+    },
+    {
+      "attribute": "equipment_ok",
+      "expected_resolution": "verified",
+      "report_id": "REP-002",
+      "reported_value": false,
+      "target_id": "S02",
+      "target_type": "site"
+    },
+    {
+      "attribute": "grid_power_ok",
+      "expected_resolution": "verified",
+      "report_id": "REP-003",
+      "reported_value": false,
+      "target_id": "S03",
+      "target_type": "site"
+    },
+    {
+      "attribute": "backhaul_ok",
+      "expected_resolution": "verified",
+      "report_id": "REP-004",
+      "reported_value": false,
+      "target_id": "L04",
+      "target_type": "link"
+    }
+  ],
+  "future_events": [
+    {
+      "at_min": 60,
+      "event_id": "EV-NMS-S03-BATTERY",
+      "operator_report": {
+        "observed_at_min": 60,
+        "report_id": "NMS-002",
+        "source_type": "authoritative_snapshot",
+        "text": "NMS telemetry: S03 battery degraded, about 30 minutes left."
+      },
+      "truth_patch": {
+        "backup_until_min": 90,
+        "site_id": "S03"
+      }
+    }
+  ],
+  "generators": [
+    {
+      "autonomy_minutes": 720,
+      "available": true,
+      "deployment_minutes": 15,
+      "generator_id": "G1",
+      "location": "DEPOT",
+      "max_deployments": 1
+    }
+  ],
+  "links": {
+    "L01": true,
+    "L02": true,
+    "L03": true,
+    "L04": false
+  },
+  "missing_facts": [],
+  "roads": {
+    "R01": true,
+    "R02": true,
+    "R03": true,
+    "R04": true
+  },
+  "scenario_id": "DEMO-006",
+  "sites": {
+    "S01": {
+      "equipment_ok": false,
+      "grid_power_ok": true
+    },
+    "S02": {
+      "equipment_ok": false,
+      "grid_power_ok": true
+    },
+    "S03": {
+      "backup_until_min": 90,
+      "equipment_ok": true,
+      "grid_power_ok": false
+    },
+    "S04": {
+      "equipment_ok": true,
+      "grid_power_ok": true
+    }
+  }
+}

@@ -17,6 +17,10 @@ HIDDEN_KEYS = {'evaluation_truth', 'expected_report_facts', 'future_events', 'tr
                'category', 'seed', 'missing_facts', 'evaluation_notes'}
 loader = CaseLoader()
 CASES = loader.case_ids()
+# The generated starter pack (raw -> processed by scripts/prepare_data.py). DEMO-006 is
+# the hand-built Gap 2 demo (scripts/build_demo006.py): it has no raw file or index entry.
+STARTER = [m['scenario_id'] for m in json.loads((DATA / 'evaluation/case_index.json').read_text(encoding='utf-8'))]
+HAND_BUILT = {'DEMO-006'}
 
 
 def keys(obj):
@@ -30,9 +34,9 @@ def keys(obj):
 
 
 def test_inventory_matches_starter_pack():
-    assert len(CASES) == 31
+    assert len(STARTER) == 31 and set(CASES) == set(STARTER) | HAND_BUILT
     splits = {p.name: len(list(p.glob('*.json'))) for p in (DATA / 'processed/agent_inputs').iterdir()}
-    assert splits == {'demo': 1, 'development': 10, 'candidate_evaluation': 20}
+    assert splits == {'demo': 2, 'development': 10, 'candidate_evaluation': 20}
 
 
 def test_starter_check_script_passes():
@@ -56,10 +60,13 @@ def test_case_loads_and_truth_references_match(case):
     site_ids = {s.site_id for s in scenario.sites}
     assert all(sv.site_id in site_ids for sv in scenario.services)
     for ev in truth.future_events:
-        assert ev.truth_patch.crew_id in {c.crew_id for c in scenario.crews}
+        if ev.truth_patch.kind == 'battery':
+            assert ev.truth_patch.site_id in site_ids
+        else:
+            assert ev.truth_patch.crew_id in {c.crew_id for c in scenario.crews}
 
 
-@pytest.mark.parametrize('case', CASES)
+@pytest.mark.parametrize('case', STARTER)
 def test_unknowns_preserved_between_raw_and_processed(case):
     split = loader.find(case).parent.name
     raw = json.loads((DATA / 'raw/synthetic' / split / f'{case}.json').read_text(encoding='utf-8'))
@@ -154,7 +161,7 @@ def test_agent_facing_packages_never_reach_truth_or_simulator():
 # ---- provenance ----------------------------------------------------------------
 def test_manifest_checksums_match():
     rows = list(csv.DictReader((DATA / 'file_manifest.csv').open(encoding='utf-8')))
-    assert len(rows) == 201
+    assert len(rows) == 203  # 201 generated files + the two DEMO-006 files
     text_suffix = {'.json', '.csv', '.md', '.txt', '.geojson', '.py'}
     for row in rows:
         path = DATA / row['path'] if (DATA / row['path']).exists() else REPO_ROOT / row['path']
