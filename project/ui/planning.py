@@ -169,9 +169,10 @@ def _result(result, attempt, choice=None):
     box = inbox(result)
     inbox_label = f"Operator inbox ({len(box['questions']) + len(box['proposals'])})"
     from project.ui.session import get_dashboard_session
-    from project.ui.watchlist import render_watch_list, rows_for
-    previous = get_dashboard_session(st.session_state).previous_plan
-    risky = sum(r['at_risk'] for r in rows_for(result, previous))
+    from project.ui.watchlist import committed_work, render_watch_list, rows_for
+    _session = get_dashboard_session(st.session_state)
+    previous, committed = _session.previous_plan, committed_work(_session)
+    risky = sum(r['at_risk'] for r in rows_for(result, previous, committed))
     watch_label = f'Watch list ({risky} at risk)' if risky else 'Watch list'
     schedule, evidence, activity, operator, watch, details = st.tabs(
         ['Schedule', 'Evidence', 'Agent conversation', inbox_label, watch_label, 'Run details'])
@@ -184,7 +185,7 @@ def _result(result, attempt, choice=None):
     with operator:
         _inbox(result, box, choice)
     with watch:
-        render_watch_list(result, previous)
+        render_watch_list(result, previous, committed)
     with details:
         _details(result, attempt)
 

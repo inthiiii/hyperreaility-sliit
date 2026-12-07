@@ -75,13 +75,18 @@ def _site_ok_now(state, site_id) -> bool:
     return obs.sites[site_id].equipment_ok is True and obs.links[link.link_id] is True and power
 
 
-def _scheduled(plan, state, site_id):
-    """Minute the plan finishes the last job at this site, or None if nothing is scheduled there."""
-    if plan is None:
-        return None
-    ends = [a.work_end_min for a in plan.actions
-            if a.target_id == site_id or (a.kind == 'link_repair' and
-                any(l.link_id == a.target_id and l.child == site_id for l in state.scenario.links))]
+def _field(action, name):
+    return action[name] if isinstance(action, dict) else getattr(action, name)
+
+
+def _scheduled(plan, state, site_id, committed=()):
+    """Minute the last job at this site finishes, or None if nothing is scheduled there.
+    `committed` is work already under way at a checkpoint: it continues under the earlier
+    approval and is not repeated in the new plan, so it must count as scheduled help."""
+    actions = [*(plan.actions if plan is not None else []), *committed]
+    ends = [_field(a, 'work_end_min') for a in actions
+            if _field(a, 'target_id') == site_id or (_field(a, 'kind') == 'link_repair' and
+                any(l.link_id == _field(a, 'target_id') and l.child == site_id for l in state.scenario.links))]
     return max(ends) if ends else None
 
 
@@ -91,7 +96,7 @@ def _ranks(rows, key):
     return {r['site_id']: i + 1 for i, r in enumerate(order)}
 
 
-def watch_list(state, plan, previous_plan=None) -> list[dict]:
+def watch_list(state, plan, previous_plan=None, committed=()) -> list[dict]:
     """One row per waiting area (down now, or up only on battery), ranked by when help arrives."""
     s = state.scenario
     now = s.current_time_min
@@ -110,7 +115,7 @@ def watch_list(state, plan, previous_plan=None) -> list[dict]:
         base = max(v.weight for v in services)
         waiting = max(waiting_extra(v, state, now) for v in services)
         severe_at = site.backup_until_min if (on_battery and ok) else now
-        scheduled = _scheduled(plan, state, site.site_id)
+        scheduled = _scheduled(plan, state, site.site_id, committed)
         reasons, evidence = [], []
         if critical:
             tier = 'critical'
@@ -134,16 +139,21 @@ def watch_list(state, plan, previous_plan=None) -> list[dict]:
         at_risk = severe_at is not None and severe_at > now and (scheduled is None or scheduled > severe_at)
         if at_risk:
             reasons.append(f'Help is scheduled after it turns severe ({scheduled if scheduled is not None else "not scheduled"} > {severe_at}).')
-        rows.append({'site_id': site.site_id, 'service_ids': [v.service_id for v in services],
+        under_way = _scheduled(None, state, site.site_id, committed) is not None
+        if under_way:
+            reasons.append('Repair already under way under the earlier approval.')
+        rows.append({'site_id': site.site_id, 'under_way': under_way, 'service_ids': [v.service_id for v in services],
                      'base_weight': base, 'weight_now': weight_now, 'tier': tier, 'reasons': reasons,
                      'evidence_ids': sorted(set(evidence)), 'waited_min': max(0, now - _down_since(state, site.site_id)),
                      'severe_at_min': severe_at, 'scheduled_at_min': scheduled, 'at_risk': at_risk})
-    current = _ranks(rows, 'scheduled_at_min')
+    # Rank only the queue: areas still waiting. Work already under way is shown, not ranked.
+    queued = [r for r in rows if not r['under_way']]
+    current = _ranks(queued, 'scheduled_at_min')
     previous = None
     if previous_plan is not None:
-        prior = [{**r, 'scheduled_at_min': _scheduled(previous_plan, state, r['site_id'])} for r in rows]
+        prior = [{**r, 'scheduled_at_min': _scheduled(previous_plan, state, r['site_id'])} for r in queued]
         previous = _ranks(prior, 'scheduled_at_min')
     for r in rows:
-        r['rank'] = current[r['site_id']]
-        r['previous_rank'] = previous[r['site_id']] if previous else None
-    return sorted(rows, key=lambda r: r['rank'])
+        r['rank'] = current.get(r['site_id'])
+        r['previous_rank'] = previous.get(r['site_id']) if previous else None
+    return sorted(rows, key=lambda r: (r['rank'] is not None, r['rank'] or 0, r['scheduled_at_min'] or 0))
