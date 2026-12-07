@@ -4,6 +4,10 @@ Work finishing at an event time completes first. A lost crew's unfinished work
 is cancelled without partial repair credit. Unaffected work already departed
 continues under its original approval; later departures are cancelled. Replans
 reserve these committed crews until work end, at their known destination.
+
+A battery event (Gap 2) changes when a site's battery actually ends and shows
+the operator the new authoritative telemetry. Work already started continues;
+unstarted work is cancelled pending a fresh plan and approval.
 """
 from __future__ import annotations
 
@@ -12,7 +16,8 @@ from collections import defaultdict
 
 from project.core.schemas import ActiveGenerator, Report, ScenarioInput, SimulationResult
 from project.core.state import digest
-from .engine import SimulationRejected, _authorize, _check_plan, _check_truth, _run, evaluate_services
+from .engine import (SimulationRejected, _authorize, _check_plan, _check_truth, _run, backup_end_by_service,
+                     battery_events, battery_powered, evaluate_services)
 from .metrics import Segment, ServiceRef, compute_metrics, service_intervals
 
 
@@ -26,6 +31,9 @@ class IncidentEpisode:
         self._expected = scenario.model_copy(deep=True)
         self._equipment = {k: v.equipment_ok for k, v in truth.sites.items()}
         self._grid = {k: v.grid_power_ok for k, v in truth.sites.items()}
+        self._backup = {k: v.backup_until_min for k, v in truth.sites.items()}
+        self._has_battery = any(end is not None for end in self._backup.values()) or             bool(battery_events(truth.future_events))
+        self._visible_backup = {}  # site -> (backup_until_min, evidence report_id) from battery events
         self._links = dict(truth.links)
         self._roads = dict(truth.roads)
         self._crews = {c.crew_id: c.model_copy(deep=True) for c in truth.crews}
@@ -37,7 +45,7 @@ class IncidentEpisode:
         self._options = {a.action_id: a for a in scenario.action_options}
         self._active = {}  # generator -> (site, expiration)
         self._used_generators = set()
-        self._queue = []
+        self._queue = [(end, 0, site, 'backup_end', None) for site, end in self._backup.items() if end is not None]
         self._pending = {}
         self._outcomes = {}
         self._completed = []
@@ -64,7 +72,7 @@ class IncidentEpisode:
         return self._expected.model_copy(deep=True)
 
     def _available(self):
-        power = {s for s, v in self._grid.items() if v} | {s for s, end in self._active.values() if end > self._time}
+        power = {s for s, v in self._grid.items() if v} | {s for s, end in self._active.values() if end > self._time}             | battery_powered(self._backup, self._time)
         return evaluate_services(self._parents, self._initial.core_id, self._initial.services,
                                  self._equipment, power, self._links)
 
@@ -163,6 +171,10 @@ class IncidentEpisode:
             self._active.pop(key, None)
             self._log.append({'t': self._time, 'type': 'generator_expired', 'generator_id': key})
             return
+        if kind == 'backup_end':
+            if self._backup.get(key) == self._time:  # skip expiries superseded by a battery event
+                self._log.append({'t': self._time, 'type': 'backup_expired', 'site_id': key})
+            return
         action = self._pending.get(key)
         if action is None: return
         crew = self._crews[action.crew_id]
@@ -228,22 +240,33 @@ class IncidentEpisode:
 
     def _loss(self, event):
         self._seen_events.add(event.event_id)
-        crew = self._crews[event.truth_patch.crew_id]
-        crew.available_until_min = min(crew.available_until_min, event.truth_patch.available_until_min)
-        self._visible_crews[crew.crew_id].available_until_min = crew.available_until_min
+        patch = event.truth_patch
         report = event.operator_report
+        if patch.kind == 'battery':
+            crew = None
+            self._backup[patch.site_id] = patch.backup_until_min
+            if patch.backup_until_min > self._time:
+                self._queue.append((patch.backup_until_min, 0, patch.site_id, 'backup_end', None))
+            self._visible_backup[patch.site_id] = (patch.backup_until_min, report.report_id)
+            self._log.append({'t': self._time, 'type': 'backup_changed', 'site_id': patch.site_id,
+                              'backup_until_min': patch.backup_until_min})
+            reason = 'Site condition changed; unstarted work needs a fresh plan and approval'
+        else:
+            crew = self._crews[patch.crew_id]
+            crew.available_until_min = min(crew.available_until_min, patch.available_until_min)
+            self._visible_crews[crew.crew_id].available_until_min = crew.available_until_min
+            reason = 'Resource change requires fresh review; unfinished work receives no repair credit'
         self._observations.append(Report(report_id=report.report_id, source_type=report.source_type,
             observed_at_min=report.observed_at_min, received_at_min=self._time, text=report.text))
         self._log.append({'t': self._time, 'type': 'observation', 'report_id': report.report_id,
                           'text': report.text, 'replan_required': True})
         for action in list(self._pending.values()):
             started = self._outcomes.get(action.action_id, {}).get('status') == 'in_progress'
-            if started and action.crew_id != crew.crew_id:
+            if started and (crew is None or action.crew_id != crew.crew_id):
                 continue  # Original approval permits completion of already-started unaffected work.
             self._pending.pop(action.action_id)
             self._queue = [e for e in self._queue if e[2] != action.action_id]
-            self._outcomes[action.action_id] = {'status': 'paused' if started else 'cancelled',
-                'reason': 'Resource change requires fresh review; unfinished work receives no repair credit'}
+            self._outcomes[action.action_id] = {'status': 'paused' if started else 'cancelled', 'reason': reason}
             if started:
                 # Last reached node is retained for a lost crew in transit; the crew
                 # is unavailable, so this location never authorizes a new journey.
@@ -272,6 +295,10 @@ class IncidentEpisode:
             crews[action.crew_id]['location'] = self._options[action.action_id].location
             crews[action.crew_id]['available_from_min'] = action.work_end_min
         payload['crews'] = list(crews.values())
+        sites = {site['site_id']: site for site in payload['sites']}
+        for sid, (until, evidence) in self._visible_backup.items():
+            sites[sid]['backup_until_min'] = until
+            sites[sid]['backup_evidence_id'] = evidence
         for gen in payload['generators']:
             actual = self._generators[gen['generator_id']]
             if gen['generator_id'] in self._used_generators:
@@ -285,7 +312,10 @@ class IncidentEpisode:
 
     def _result(self, plan):
         services = [ServiceRef(s.service_id, s.weight, s.critical) for s in self._initial.services]
-        metrics = compute_metrics(services, self._segments, self._time)
+        backup_end = backup_end_by_service(self._initial.services, self._backup) if self._has_battery else None
+        if self._has_battery and backup_end is None:
+            backup_end = {}
+        metrics = compute_metrics(services, self._segments, self._time, backup_end)
         metrics['measured_duration_min'] = self._time
         metrics['horizon_min'] = self._initial.horizon_min
         metrics['observed_until_min'] = self._time
@@ -296,7 +326,8 @@ class IncidentEpisode:
             if metrics['first_restoration_min'] is None and final - self._segments[-1].available:
                 metrics['first_restoration_min'] = self._time
             metrics['services_available_at_horizon_end'] = len(final)
-            _, baseline_segments, _ = _run(self._initial, self._truth, [], [], road_by_edge=self._edges,
+            _, baseline_segments, _ = _run(self._initial, self._truth, [], battery_events(self._truth.future_events),
+                road_by_edge=self._edges,
                 parents=self._parents, services=self._initial.services, horizon=self._initial.horizon_min)
             baseline = compute_metrics(services, baseline_segments, self._initial.horizon_min)
             metrics['baseline_weighted_downtime_min'] = baseline['weighted_downtime_min']

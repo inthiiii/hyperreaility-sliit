@@ -70,6 +70,7 @@ def prepare_plan(session, choice, mode, planner, root, *, adapter_factory=None, 
     # Record the request before any client construction or inference.
     session.planning_requests.add(key)
     session.busy = True
+    _remember_plan(session)
     session.core.current = None
     session.core.approval = None
     session.simulation_result = None
@@ -129,11 +130,19 @@ def prepare_plan(session, choice, mode, planner, root, *, adapter_factory=None, 
         session.busy = False
 
 
+def _remember_plan(session):
+    """Keep the plan being replaced so the watch list can show rank changes (Gap 2)."""
+    current = session.core.current
+    if current is not None and current.plan is not None:
+        session.previous_plan = current.plan
+
+
 def begin_new_attempt(session):
     if session.busy:
         raise ValueError('Wait for the current planning request to finish')
     session.planning_generation += 1
     session.planning_attempt = None
+    _remember_plan(session)
     session.core.current = None
     session.core.approval = None
     session.simulation_result = None

@@ -146,8 +146,12 @@ def build(output):
     output=Path(output).resolve();output.mkdir(parents=True,exist_ok=False)
     raw=output/'data/raw/synthetic';raw.mkdir(parents=True)
     index=[]
+    # Rebuild only the indexed starter cases the frozen release was made from; hand-built
+    # later cases (DEMO-006, Gap 2) have raw sources but no index entry and are not part of it.
+    indexed={c['scenario_id'] for c in json.loads((ROOT/'data/raw/synthetic/case_index.json').read_text())}
     for split in ('demo','development'):
         for source in sorted((ROOT/'data/raw/synthetic'/split).glob('*.json')):
+            if source.stem not in indexed:continue
             obj=json.loads(source.read_text());target=raw/split/source.name;target.parent.mkdir(exist_ok=True)
             target.write_bytes(source.read_bytes());index.append(obj['metadata'])
     blueprints=[]

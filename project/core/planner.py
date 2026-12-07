@@ -11,6 +11,7 @@ from ortools.sat.python import cp_model
 from .schemas import Plan, ScheduledAction, VerifiedState
 from .state import digest
 from .validator import road_graph, action_needed, validate
+from .priority_monitor import backup_powered, effective_weight
 
 SLOT=5
 
@@ -148,7 +149,7 @@ def plan(state:VerifiedState, solver_seconds:float=5, seed:int=22, *, excluded_a
             terms.append(conjunction([completed(i,t),active],f'on_{i}_{t}'))
         return disjunction(terms,f'powered_{sid}_{t}')
     parent={l.child:l for l in s.links}
-    objectives=[]
+    objectives=[];base_objectives=[];sites={x.site_id:x for x in s.sites}
     for t in range(now,ceil(s.horizon_min/SLOT)):
         status={s.core_id:m.new_constant(1)}
         def available(sid):
@@ -158,12 +159,16 @@ def plan(state:VerifiedState, solver_seconds:float=5, seed:int=22, *, excluded_a
                 if initial is True:requirements.append(m.new_constant(1))
                 elif initial is False and (kind,target) in lookup:requirements.append(completed(lookup[kind,target],t))
                 else:requirements.append(m.new_constant(0))
-            requirements.append(m.new_constant(1) if node.grid_power_ok is True else generator_on(sid,t) if node.grid_power_ok is False else m.new_constant(0))
+            # Gap 2: authoritative battery telemetry keeps the site powered until its end minute.
+            if node.grid_power_ok is True or backup_powered(sites[sid],t*SLOT):requirements.append(m.new_constant(1))
+            else:requirements.append(generator_on(sid,t) if node.grid_power_ok is False else m.new_constant(0))
             requirements.append(available(link.parent))
             status[sid]=conjunction(requirements,f'available_{sid}_{t}')
             return status[sid]
         width=min(SLOT,s.horizon_min-t*SLOT)
-        objectives.extend(service.weight*width*available(service.site_id) for service in s.services)
+        # Effective weight equals the base weight unless the approved policy has an escalation section.
+        objectives.extend(effective_weight(service,state,t*SLOT)*width*available(service.site_id) for service in s.services)
+        base_objectives.extend(service.weight*width*available(service.site_id) for service in s.services)
     # Tie break on fewer tasks; cannot outweigh a single weighted minute of availability.
     time_bound=len(options)*H+1
     m.maximize(sum(objectives)*(len(options)+1)*time_bound-sum(selected.values())*time_bound-sum(ends.values()))
@@ -178,7 +183,8 @@ def plan(state:VerifiedState, solver_seconds:float=5, seed:int=22, *, excluded_a
         fallback.planner_config={**config,'deferred_action_ids':sorted(excluded_action_ids),'fallback':'greedy_earliest_finish','fallback_config':fallback.planner_config}
         return fallback
     config['objective_value']=solver.objective_value;config['best_objective_bound']=solver.best_objective_bound
-    predicted=solver.value(sum(objectives))
+    predicted=solver.value(sum(base_objectives))
+    if s.policy.escalation is not None:config['escalation_policy']=s.policy.escalation.evidence_id
     config['predicted_weighted_available_minutes_remaining']=predicted
     config['predicted_weighted_downtime_remaining']=sum(x.weight for x in s.services)*(s.horizon_min-s.current_time_min)-predicted
     actions=[]
