@@ -129,6 +129,15 @@ python -m project.evaluation.runner \
 
 Development tuning is recorded in [v14-dev-tuning](results/development/v14-dev-tuning-20261125/README.md).
 
+## Finals additions (7 December 2026)
+
+| Feature | What it does | Plan |
+|---|---|---|
+| **Gap 2: Live Priority Monitor** | Re-checks waiting areas when verified telemetry changes. A site whose battery is about to run out is escalated just below critical, the solver replans, and the Planning page gets a **Watch list** tab. Free-text reports never escalate. | [GAP2_BUILD_PLAN.md](docs/GAP2_BUILD_PLAN.md) |
+| **Gap 1: RE:L!NK CARE** | A **Community care** page with a second queue, for people in waiting areas. It records needs, places and group counts, runs a response monitor with a life-safety escalation to the manager, relays updates (nearest working signal, crew courier, a representative) and shares a group-level situation report (JSON, CSV) with agencies. It never changes the plan or its approval. | [GAP1_BUILD_PLAN.md](docs/GAP1_BUILD_PLAN.md) |
+
+Demo incident: `DEMO-006`. Finals deck: [RELINK_Finals_Deck.pptx](docs/presentation/RELINK_Finals_Deck.pptx); demo script: [GAP_DEMO_SCRIPT.md](docs/presentation/GAP_DEMO_SCRIPT.md); team: [Contributions.md](Contributions.md).
+
 ## Input and output samples
 
 [`samples/`](samples/README.md) holds two input incidents and the full outputs for one held-out case planned three ways (CP-SAT alone, single agent, multi-agent): agent message traces, the validated plan, the simulator's measured outcome and the exported one-page plan summary. The case shows the pattern of the benchmark: CP-SAT alone leaves 13,680 weighted service-minutes of downtime; both agent variants cut it to 1,235.
@@ -153,6 +162,7 @@ project/
   requirements.txt     # pinned dependencies
   agents/              # agent registry, schemas, context encoders
   auth/                # roles, password store, user CLI
+  care/                # Gap 1 community care: records, store, service, relay
   core/                # orchestrator, legacy coordinator, resolver, CP-SAT, validator
   data/                # allowlisted loaders (inputs vs evaluator truth)
   evaluation/          # benchmark runner, extraction metrics, human-trial scorer
@@ -164,7 +174,7 @@ results/               # held-out benchmark, development runs and traces
 samples/               # input incidents and example outputs (traces, simulation, plan PDF)
 docs/                  # proposal, plan, workflow, details, disclosures, protocols, development log
 scripts/               # data builders and checks
-tests/                 # 614 pytest tests
+tests/                 # 777 pytest tests
 project-demo.mp4       # demonstration video
 ```
 
