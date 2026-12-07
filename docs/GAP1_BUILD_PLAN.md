@@ -150,18 +150,23 @@ Status moves only one step forward. `handed_over` needs `confirm_handover` and a
 ### Logic and storage, `project/care/service.py` (owner: Ihthisham)
 
 ```python
-waiting_areas(choice, session) -> list[dict]       # rows: site_id, label, network_rank, tier, scheduled_at_min,
-                                                    #       severe_at_min, assessed (bool), open_requests, people_reported
-                                                    # raises CareBlocked('Generate a plan first') if no current plan for this incident
-register_request(root, choice, session, user, **fields) -> CareRequest      # require(user, 'register_need'); idempotent on
-                                                                            # (scenario, site, group_ref) -> updates the same record
+# As built on finals/gap1-core. Every write takes an optional now= (UTC) for tests; times are UTC datetimes.
+waiting_areas(choice, session, root) -> list[dict]  # rows: site_id, label, waiting (bool), network_rank, tier,
+                                                    #       scheduled_at_min, severe_at_min, assessed, open_requests,
+                                                    #       people_reported (None until assessed; groups may overlap)
+                                                    # raises CareBlocked('Generate a plan ...') without a current plan
+register_request(root, choice, session, user, *, site_id, group_ref, landmark, people_count, needs, urgent,
+                 source, relay_channel, next_checkin_at, vulnerable_count=None, notes='') -> CareRequest
+                                                    # require 'register_need'; same (incident, site, group_ref) updates
 list_requests(root, scenario_id) -> list[CareRequest]
-care_queue(root, scenario_id, now) -> list[dict]   # urgent first, then overdue, then oldest; never uses network rank
-overdue(root, scenario_id, now) -> list[CareRequest]
-advance_status(root, request_id, user, to, note) -> CareUpdate
-record_checkin(root, request_id, user, outstanding_needs, interim_support, next_checkin_at, note) -> CareUpdate
-record_message(root, request_id, user, recipient, channel, message, delivery) -> CareUpdate
+care_queue(root, scenario_id, now=None) -> list[dict]  # rows: request, open, overdue, outstanding_needs, waited_min,
+                                                       # updates; urgent first, then overdue, then oldest; never network rank
+overdue(root, scenario_id, now=None) -> list[CareRequest]
+advance_status(root, request_id, user, to, note='') -> CareUpdate      # one step; note needed from referral_sent on
+record_checkin(root, request_id, user, outstanding_needs, next_checkin_at=None, interim_support=None, note='')
+record_message(root, request_id, user, recipient, channel, message, delivery, note='') -> CareUpdate
 history(root, request_id) -> list[CareUpdate]
+# Errors: CareBlocked (show the message), PermissionDenied (role), pydantic ValidationError (bad input).
 ```
 
 ### Relay and text, `project/care/relay.py` (owner: Eyaas)
