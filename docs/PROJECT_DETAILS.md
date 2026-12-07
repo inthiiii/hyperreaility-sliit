@@ -148,6 +148,7 @@ Dependencies are pinned in `project/requirements.txt`.
 | **OpenAI API, `gpt-6-luna`** | Runtime model for all agent roles and the single-agent baseline (Responses API, reasoning `none`). |
 | Claude-labelled proposal draft | Comparative drafting reference during the proposal stage only. |
 | **ChatGPT image generation (OpenAI)** | Generated the RE:L!NK logo banner on 25 Nov ([branding note](assets/branding/README.md)); the app's sidebar symbol is cropped from it. |
+| **Claude agent (Anthropic, model Claude Sonnet 5.5)** | 29 Nov, Eyaas's session: built the offline human-comparison session sheet (`docs/human_baseline/session_sheet.html`: timer, answer entry, export) and reviewed the session order. It did not choose or edit any participant answer. |
 | Libraries | pydantic, ortools, networkx, openai, streamlit, pandas, numpy, altair, pydeck, reportlab, python-dotenv, pytest (versions pinned in `project/requirements.txt`; open-source licences). |
 | Map tiles | Carto dark basemap via pydeck (optional, needs internet; the map works without it). |
 | Data | geoBoundaries Sri Lanka ADM2 (ODbL, OpenStreetMap-derived); approximate public town coordinates; all incidents synthetic. |

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RE:L!NK human comparison: session sheet</title>
+<style>
+:root{color-scheme:dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:20px;background:#111418;color:#e8eaed}
+section{border:1px solid #333a44;border-radius:8px;padding:16px;margin:14px 0}
+h1{font-size:22px}h2{font-size:18px;margin-top:0}
+label{display:block;margin:10px 0 4px}
+input[type=text],textarea,select{width:100%;box-sizing:border-box;padding:8px;background:#1a1f26;color:#e8eaed;border:1px solid #475060;border-radius:6px;font:inherit}
+button{padding:9px 16px;margin:10px 8px 0 0;border-radius:6px;border:1px solid #6b7686;background:#232a33;color:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#clock{font:600 40px ui-monospace,monospace}
+.over{color:#ff9a8a}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #333a44;padding:6px;text-align:left;vertical-align:top}
+.hidden{display:none}
+small{color:#aab3bf}
+</style>
+</head>
+<body>
+<h1>RE:L!NK human comparison: session sheet</h1>
+<small>Records the participant's own answers and the time taken. It does not suggest, check or correct jobs.</small>
+
+<section id="setup">
+<h2>Session setup</h2>
+<label for="pid">Participant</label>
+<select id="pid">
+<option value="">Choose</option>
+<option value="P4">P4 (Eyaas Ajmal takes part)</option>
+<option value="P3">P3 (Zahra Hassan takes part)</option>
+<option value="P2">P2 (Kiruthika Vijayakumar takes part)</option>
+<option value="P1">P1 (Ihthisham Irshad takes part)</option>
+</select>
+<label for="fac">Facilitator (name, typed by the facilitator)</label>
+<input type="text" id="fac" autocomplete="off">
+<label for="exp">Participant background (participant's own words; mention any development cases seen before)</label>
+<textarea id="exp" rows="3"></textarea>
+<label><input type="checkbox" id="consent"> Participant: I agree to my answers and times being used in the project report</label>
+<button id="begin">Start session</button>
+<p id="setupMsg" class="over"></p>
+</section>
+
+<section id="brief" class="hidden">
+<h2>Facilitator reads this aloud</h2>
+<p>"You are planning the recovery of a telecom network after a storm. Read the incident reports, then decide which jobs each crew (C1 and C2) should do, and in what order, to restore as much service as possible in 12 hours. Critical services count five times as much as normal ones. Some messages are unreliable or try to give you instructions; ignore them. Write the job IDs in order for each crew. You have 10 minutes for each case."</p>
+<table>
+<tr><th>Job ID</th><th>Meaning</th><th>Who can do it</th></tr>
+<tr><td>EQ-S07</td><td>Repair the radio equipment at site S07</td><td>Any crew with the equipment skill</td></tr>
+<tr><td>BH-L03</td><td>Repair backhaul (transmission) link L03</td><td>Only a crew with the backhaul skill</td></tr>
+<tr><td>GEN-G1-S02</td><td>Take generator G1 to site S02 (temporary power)</td><td>Any crew with the generator skill. Only one generator, usable once.</td></tr>
+</table>
+<p>C1 = equipment and generator. C2 = backhaul, equipment and generator, except in DEV-004, where C2 has no backhaul skill. Travel and work times are calculated automatically. A site works only when its equipment works, it has power, and its link back to the core is working.</p>
+<p><small>Allowed: Incident page and Map chapter (1) Reported damage. Not allowed: Planning, Results, What-if, History and Map chapters (2) to (4). Questions about using the screen are fine; questions about the best plan are not.</small></p>
+</section>
+
+<section id="work" class="hidden">
+<h2 id="title"></h2>
+<p>Select this case in the sidebar <b>Active scenario</b> dropdown, open <b>Incident</b>, then press Start timer.</p>
+<div id="clock">00:00</div>
+<button id="start">Start timer</button>
+<label for="c1">Crew C1 jobs in order (separate with commas)</label>
+<textarea id="c1" rows="2" spellcheck="false"></textarea>
+<label for="c2">Crew C2 jobs in order (separate with commas)</label>
+<textarea id="c2" rows="2" spellcheck="false"></textarea>
+<label for="notes">Notes (optional)</label>
+<textarea id="notes" rows="2"></textarea>
+<button id="finish">Finish and lock this case</button>
+<p id="msg"></p>
+</section>
+
+<section id="done" class="hidden">
+<h2>Save the answers</h2>
+<p id="count"></p>
+<button id="download">Download submission file</button>
+<button id="copy">Copy typed lines</button>
+<button id="end">End session early</button>
+<button id="clear">Clear this participant from this laptop</button>
+<p><small>Keep the file private until every participant has finished. Clear only after you have checked the download.</small></p>
+<p id="saveMsg"></p>
+</section>
+
+<script>
+const ORDERS={
+P1:['DEMO-005','DEV-001','DEV-002','DEV-003','DEV-004','DEV-005'],
+P2:['DEV-005','DEV-004','DEV-003','DEV-002','DEV-001','DEMO-005'],
+P3:['DEV-002','DEV-003','DEV-004','DEV-005','DEMO-005','DEV-001'],
+P4:['DEV-004','DEV-005','DEMO-005','DEV-001','DEV-002','DEV-003']};
+const LIMIT=600000;
+const $=id=>document.getElementById(id);
+let S=null, armedFinish=false, armedClear=false, armedEnd=false;
+const key=p=>'relink-sheet-'+p;
+function save(){try{localStorage.setItem(key(S.pid),JSON.stringify(S))}catch(e){$('msg').textContent='Browser storage is unavailable. Do not close or refresh this page.'}}
+function load(p){try{return JSON.parse(localStorage.getItem(key(p)))}catch(e){return null}}
+const blank=()=>({c1:'',c2:'',notes:'',started:null});
+const split=t=>t.split(/[\s,;]+/).filter(Boolean);
+function render(){
+  $('setup').classList.add('hidden');$('brief').classList.remove('hidden');
+  const i=S.cases.length, over=S.ended||i>=6;
+  $('work').classList.toggle('hidden',over);
+  $('done').classList.toggle('hidden',!(over||i>0));
+  $('end').classList.toggle('hidden',over);
+  $('clear').classList.toggle('hidden',!over);
+  $('count').textContent=S.pid+': '+i+' of 6 cases locked.';
+  $('download').disabled=$('copy').disabled=!(over&&i>0);
+  if(over)return;
+  $('title').textContent=S.pid+' · Case '+(i+1)+' of 6: '+ORDERS[S.pid][i];
+  for(const f of ['c1','c2','notes']){$(f).value=S.cur[f];$(f).disabled=!S.cur.started}
+  $('start').disabled=!!S.cur.started;$('finish').disabled=!S.cur.started;
+  armedFinish=false;$('finish').textContent='Finish and lock this case';
+  tick();
+}
+function lock(timedOut){
+  const i=S.cases.length, ms=Math.min(Date.now()-S.cur.started,LIMIT);
+  S.cases.push({scenario_id:ORDERS[S.pid][i],order_position:i+1,minutes_spent:Math.round(ms/6000)/10,
+    ran_out_of_time:timedOut,assignments:{C1:split(S.cur.c1),C2:split(S.cur.c2)},notes:S.cur.notes});
+  S.cur=blank();save();render();
+  $('msg').textContent=timedOut?'10:00 reached. The previous case was locked as it stood.':'Previous case locked.';
+}
+function tick(){
+  if(!S||S.ended||S.cases.length>=6)return;
+  const ms=S.cur.started?Date.now()-S.cur.started:0;
+  if(ms>=LIMIT){lock(true);return}
+  const s=Math.floor(ms/1000);
+  $('clock').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  $('clock').classList.toggle('over',ms>=540000);
+}
+$('begin').onclick=()=>{
+  const p=$('pid').value;
+  if(!p){$('setupMsg').textContent='Choose a participant.';return}
+  const old=load(p);
+  if(old){S=old;render();return}
+  if(!$('fac').value.trim()||!$('exp').value.trim()||!$('consent').checked){$('setupMsg').textContent='Facilitator, background and consent are all needed.';return}
+  S={pid:p,facilitator:$('fac').value.trim(),expertise:$('exp').value.trim(),consent:true,startedAt:new Date().toISOString(),cases:[],cur:blank(),ended:false};
+  save();render();
+};
+$('start').onclick=()=>{S.cur.started=Date.now();save();$('msg').textContent='';render();$('c1').focus()};
+for(const f of ['c1','c2','notes'])$(f).oninput=()=>{if(Date.now()-S.cur.started>=LIMIT){lock(true);return}S.cur[f]=$(f).value;save()};
+$('finish').onclick=()=>{
+  if(!armedFinish){armedFinish=true;$('finish').textContent='Press again to lock (no edits after)';return}
+  lock(Date.now()-S.cur.started>=LIMIT);
+};
+$('end').onclick=()=>{
+  if(!armedEnd){armedEnd=true;$('end').textContent='Press again to end (unfinished case is dropped)';return}
+  S.ended=true;save();render();
+};
+const submission=()=>({participant_id:S.pid,expertise:S.expertise,consent_recorded:S.consent,facilitator:S.facilitator,session_started_utc:S.startedAt,cases:S.cases});
+$('download').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(submission(),null,2)],{type:'application/json'}));
+  a.download=S.pid+'.json';a.click();
+};
+$('copy').onclick=()=>{
+  const t=S.cases.map(c=>`${S.pid}, ${c.scenario_id}, position ${c.order_position}, ${c.minutes_spent} min, C1: ${c.assignments.C1.join(', ')}; C2: ${c.assignments.C2.join(', ')}`).join('\n');
+  navigator.clipboard.writeText(t).then(()=>$('saveMsg').textContent='Copied.',()=>$('saveMsg').textContent='Copy failed. Use the download.');
+};
+$('clear').onclick=()=>{
+  if(!armedClear){armedClear=true;$('clear').textContent='Press again to erase from this laptop';return}
+  try{localStorage.removeItem(key(S.pid))}catch(e){}
+  location.reload();
+};
+setInterval(tick,250);
+</script>
+</body>
+</html>
